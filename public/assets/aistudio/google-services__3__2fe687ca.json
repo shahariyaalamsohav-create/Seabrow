@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "374141546941",
+    "project_id": "srafb-5eeae",
+    "storage_bucket": "srafb-5eeae.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:374141546941:android:47dfb5b356be341d4122d4",
+        "android_client_info": {
+          "package_name": "com.aistudio.freeproxy.mvrp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqzdpHB0JE9oa1SCNMQZ-utazMWRS-eIs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

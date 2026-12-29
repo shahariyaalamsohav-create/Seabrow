@@ -16,7 +16,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.aistudio.freeproxy.kxmvrp"
+        applicationId = "com.aistudio.freeproxy.mvrp"
         minSdk = 29
         targetSdk = 36
         versionCode = 5

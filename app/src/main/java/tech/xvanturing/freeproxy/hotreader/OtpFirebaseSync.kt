@@ -20,8 +20,14 @@ import java.util.concurrent.TimeUnit
 object OtpFirebaseSync {
 
     private const val TAG = "OtpFirebaseSync"
-    private const val FIREBASE_OTP_SIGNAL_URL =
-        "https://srajiu-default-rtdb.firebaseio.com/otp_signal.json"
+    private const val DEFAULT_FIREBASE_DB_URL = "https://srafb-5eeae-default-rtdb.firebaseio.com"
+    private fun resolveOtpSignalUrl(): String {
+        val dbUrl = runCatching {
+            com.google.firebase.FirebaseApp.getInstance().options.databaseUrl
+        }.getOrNull()?.trim()?.trimEnd('/')
+        val baseUrl = if (!dbUrl.isNullOrEmpty()) dbUrl else DEFAULT_FIREBASE_DB_URL
+        return "$baseUrl/otp_signal.json"
+    }
     internal const val LOCAL_SYNC_SOURCE = "hot_reader_local"
     private const val SELF_PUSH_WINDOW_MS = 60_000L
 
@@ -63,7 +69,7 @@ object OtpFirebaseSync {
     }
 
     /**
-     * Executes an OkHttp PUT to `https://srajiu-default-rtdb.firebaseio.com/otp_signal.json`
+     * Executes an OkHttp PUT to `<firebase_db_url>/otp_signal.json`
      * with `{ "email": "<email>", "code": "<otpCode>", "source": "hot_reader_local" }`.
      */
     fun sendOtpToFirebase(currentEmail: String, otpCode: String) {
@@ -83,7 +89,7 @@ object OtpFirebaseSync {
 
         val body = jsonPayload.toRequestBody(jsonMediaType)
         val request = Request.Builder()
-            .url(FIREBASE_OTP_SIGNAL_URL)
+            .url(resolveOtpSignalUrl())
             .put(body)
             .build()
 
