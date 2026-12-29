@@ -36,9 +36,18 @@
 }
 -keep,includedescriptorclasses class tech.xvanturing.freeproxy.browser.**$$serializer { *; }
 
-# Firebase Realtime Database reflection-based mapping
+# Firebase Realtime Database reflection-based mapping & listener preservation
 -keepattributes Signature
+-keep class com.google.firebase.** { *; }
 -keepclassmembers class com.google.firebase.** { *; }
+-keep class com.google.firebase.database.** { *; }
+-keepclassmembers class com.google.firebase.database.** { *; }
+-keep class tech.xvanturing.freeproxy.data.FirebaseRtdb { *; }
+-keep class tech.xvanturing.freeproxy.data.FirebaseRestClient { *; }
+-keep class tech.xvanturing.freeproxy.vpn.ProxySignalManager** { *; }
+-keep class tech.xvanturing.freeproxy.browser.BrowserSignalHandler** { *; }
+-keep class tech.xvanturing.freeproxy.browser.EmailSignalManager** { *; }
+-keep class tech.xvanturing.freeproxy.hotreader.HotReaderAutoCopyManager** { *; }
 
 # Services / receivers / activities referenced from AndroidManifest.xml
 -keep class tech.xvanturing.freeproxy.vpn.** { *; }

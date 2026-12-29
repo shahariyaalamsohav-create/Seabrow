@@ -10,6 +10,11 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import org.json.JSONArray
+import org.json.JSONObject
+import tech.xvanturing.freeproxy.data.FirebaseRestClient
+import tech.xvanturing.freeproxy.data.FirebaseRtdb
+import java.util.concurrent.Executors
 
 /**
  * Listens to Firebase Realtime Database browser signals:
@@ -24,6 +29,8 @@ object BrowserSignalHandler {
     private const val PREF_NAME = "sra_browser_signal_state"
     private const val KEY_LAST_COOKIE_TS = "last_cookie_req_ts"
     private const val KEY_LAST_CLEAR_TS = "last_clear_req_ts"
+    private const val KEY_LAST_COOKIE_SIG = "last_cookie_req_sig"
+    private const val KEY_LAST_CLEAR_SIG = "last_clear_req_sig"
 
     private const val NODE_COOKIE_REQUEST = "cookie_request"
     private const val NODE_COOKIE_RESULT = "cookie_result"
@@ -38,6 +45,7 @@ object BrowserSignalHandler {
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
     private var attached = false
@@ -46,141 +54,281 @@ object BrowserSignalHandler {
     private var cookieReqListener: ValueEventListener? = null
     private var clearReqRef: DatabaseReference? = null
     private var clearReqListener: ValueEventListener? = null
+
+    @Volatile
     private var lastCookieSig: String = ""
+
+    @Volatile
     private var lastClearSig: String = ""
 
+    private val sigLock = Any()
+
     fun attach(database: FirebaseDatabase, context: Context) {
-        if (attached) return
         val appContext = context.applicationContext
         synchronized(this) {
-            if (attached) return
-            attached = true
             dbRef = database
-
             val prefs = appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            val initialCookieTs = prefs.getLong(KEY_LAST_COOKIE_TS, 0L)
-            val initialClearTs = prefs.getLong(KEY_LAST_CLEAR_TS, 0L)
-            BrowserRuntimeBridge.updateSignalStatus {
-                it.copy(
-                    listening = true,
-                    lastCookieReqTs = initialCookieTs,
-                    lastClearReqTs = initialClearTs,
-                    lastMessage = "Listening for cookie_request & clear_request",
-                )
-            }
-
-            // 1) cookie_request -> cookie_result + cookie_list
-            val cRef = database.getReference(NODE_COOKIE_REQUEST)
-            val cListener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (!snapshot.exists()) return
-                    val ts = extractLong(snapshot, "ts", "timestamp", "updatedAt")
-                    val action = extractString(snapshot, "action", "command").lowercase()
-                    val sig = "$ts|$action|${snapshot.value}"
-                    if (sig == lastCookieSig) return
-                    lastCookieSig = sig
-
-                    val storedLastTs = prefs.getLong(KEY_LAST_COOKIE_TS, 0L)
-                    if (ts > 0L && ts <= storedLastTs) {
-                        Log.d(TAG, "Ignoring already-handled cookie_request ts=$ts (last=$storedLastTs)")
-                        return
-                    }
-                    if (ts > 0L) {
-                        prefs.edit().putLong(KEY_LAST_COOKIE_TS, ts).apply()
-                    }
-
-                    val targetUrls = extractTargetUrls(snapshot, appContext)
-                    Log.d(TAG, "cookie_request received (ts=$ts) for $targetUrls")
-                    publishCookies(
-                        database = database,
-                        urls = targetUrls,
-                        requestTs = if (ts > 0L) ts else System.currentTimeMillis(),
-                        appContext = appContext,
-                        showToast = false,
+            if (!attached) {
+                lastCookieSig = prefs.getString(KEY_LAST_COOKIE_SIG, "").orEmpty()
+                lastClearSig = prefs.getString(KEY_LAST_CLEAR_SIG, "").orEmpty()
+                BrowserRuntimeBridge.updateSignalStatus {
+                    it.copy(
+                        listening = true,
+                        lastCookieReqTs = prefs.getLong(KEY_LAST_COOKIE_TS, 0L),
+                        lastClearReqTs = prefs.getLong(KEY_LAST_CLEAR_TS, 0L),
+                        lastMessage = "Listening for cookie_request & clear_request",
                     )
                 }
-
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "cookie_request listener cancelled: ${error.message}")
-                    BrowserRuntimeBridge.updateSignalStatus {
-                        it.copy(lastMessage = "cookie_request error: ${error.message}")
-                    }
-                }
             }
-            cRef.addValueEventListener(cListener)
-            cookieReqRef = cRef
-            cookieReqListener = cListener
+            attached = true
 
-            // 2) clear_request -> removeAllCookies + deleteAllData + cache clear -> clear_done
-            val clrRef = database.getReference(NODE_CLEAR_REQUEST)
-            val clrListener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (!snapshot.exists()) return
-                    val ts = extractLong(snapshot, "ts", "timestamp", "updatedAt")
-                    val action = extractString(snapshot, "action", "command").lowercase()
-                    val sig = "$ts|$action|${snapshot.value}"
-                    if (sig == lastClearSig) return
-                    lastClearSig = sig
-
-                    // Accept explicit "clear" action, or any new request object with ts
-                    if (action.isNotEmpty() && action != "clear" && action != "clean" && action != "reset") {
-                        return
-                    }
-                    val storedLastTs = prefs.getLong(KEY_LAST_CLEAR_TS, 0L)
-                    if (ts > 0L && ts <= storedLastTs) {
-                        Log.d(TAG, "Ignoring already-handled clear_request ts=$ts (last=$storedLastTs)")
-                        return
-                    }
-                    val ackTs = if (ts > 0L) ts else System.currentTimeMillis()
-                    if (ts > 0L) {
-                        prefs.edit().putLong(KEY_LAST_CLEAR_TS, ts).apply()
+            if (cookieReqListener == null) {
+                val cRef = database.getReference(NODE_COOKIE_REQUEST)
+                val cListener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        if (!snapshot.exists()) return
+                        val ts = extractLong(snapshot, "ts", "timestamp", "updatedAt")
+                        val action = extractString(snapshot, "action", "command").lowercase()
+                        val sig = "$ts|$action|${snapshot.value}"
+                        val targetUrls = extractTargetUrls(snapshot, appContext)
+                        handleCookieRequest(
+                            appContext = appContext,
+                            sig = sig,
+                            ts = ts,
+                            targetUrls = targetUrls,
+                            database = database,
+                        )
                     }
 
-                    Log.d(TAG, "clear_request received (ts=$ackTs)")
-                    BrowserRuntimeBridge.executeClearAllData { ok ->
-                        val rotatedUa = UserAgentManager.rotateOnClearRequestIfEnabled(appContext)
-                        val now = System.currentTimeMillis()
-                        val donePayload = buildMap<String, Any> {
-                            put("ts", ackTs)
-                            put("ok", ok)
-                            put("clearedAt", now)
-                            put("uaRotated", rotatedUa != null)
-                            if (rotatedUa != null) {
-                                put("userAgent", rotatedUa)
+                    override fun onCancelled(error: DatabaseError) {
+                        Log.w(TAG, "cookie_request listener cancelled: ${error.message}")
+                        synchronized(this@BrowserSignalHandler) {
+                            if (cookieReqListener === this) {
+                                cookieReqRef = null
+                                cookieReqListener = null
                             }
                         }
-                        database.getReference(NODE_CLEAR_DONE)
-                            .setValue(donePayload)
-                            .addOnSuccessListener {
-                                Log.d(TAG, "clear_done written (ts=$ackTs, ok=$ok, uaRotated=${rotatedUa != null})")
-                                BrowserRuntimeBridge.updateSignalStatus {
-                                    it.copy(
-                                        lastClearReqTs = ackTs,
-                                        lastClearDoneAt = now,
-                                        lastMessage = if (rotatedUa != null) {
-                                            "Cleared data & rotated UA -> clear_done (ts=$ackTs)"
-                                        } else {
-                                            "Cleared cookies & data -> clear_done (ts=$ackTs)"
-                                        },
-                                    )
-                                }
-                            }
-                            .addOnFailureListener { err ->
-                                Log.w(TAG, "Failed writing clear_done: ${err.message}")
-                            }
+                        BrowserRuntimeBridge.updateSignalStatus {
+                            it.copy(lastMessage = "cookie_request error: ${error.message}")
+                        }
+                        mainHandler.postDelayed({ attach(database, appContext) }, 5_000L)
                     }
                 }
+                cRef.addValueEventListener(cListener)
+                cookieReqRef = cRef
+                cookieReqListener = cListener
+            }
 
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "clear_request listener cancelled: ${error.message}")
-                    BrowserRuntimeBridge.updateSignalStatus {
-                        it.copy(lastMessage = "clear_request error: ${error.message}")
+            if (clearReqListener == null) {
+                val clrRef = database.getReference(NODE_CLEAR_REQUEST)
+                val clrListener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        if (!snapshot.exists()) return
+                        val ts = extractLong(snapshot, "ts", "timestamp", "updatedAt")
+                        val action = extractString(snapshot, "action", "command").lowercase()
+                        val sig = "$ts|$action|${snapshot.value}"
+                        handleClearRequest(
+                            appContext = appContext,
+                            sig = sig,
+                            ts = ts,
+                            action = action,
+                            database = database,
+                        )
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        Log.w(TAG, "clear_request listener cancelled: ${error.message}")
+                        synchronized(this@BrowserSignalHandler) {
+                            if (clearReqListener === this) {
+                                clearReqRef = null
+                                clearReqListener = null
+                            }
+                        }
+                        BrowserRuntimeBridge.updateSignalStatus {
+                            it.copy(lastMessage = "clear_request error: ${error.message}")
+                        }
+                        mainHandler.postDelayed({ attach(database, appContext) }, 5_000L)
+                    }
+                }
+                clrRef.addValueEventListener(clrListener)
+                clearReqRef = clrRef
+                clearReqListener = clrListener
+            }
+        }
+    }
+
+    fun handleCookieRequestFromJson(appContext: Context, rawJson: String?) {
+        if (rawJson.isNullOrBlank() || rawJson.trim() == "null") return
+        runCatching {
+            val trimmed = rawJson.trim()
+            val obj = if (trimmed.startsWith("{")) JSONObject(trimmed) else null
+            val ts = if (obj != null) extractLongFromJson(obj, "ts", "timestamp", "updatedAt") else 0L
+            val action = if (obj != null) {
+                extractStringFromJson(obj, "action", "command").lowercase()
+            } else {
+                trimmed.trim('"').lowercase()
+            }
+            val sig = "$ts|$action|$trimmed"
+            val targetUrls = mutableListOf<String>()
+            if (obj != null) {
+                val singleUrl = extractStringFromJson(obj, "url", "domain", "host")
+                if (singleUrl.isNotBlank()) {
+                    targetUrls.add(BrowserRuntimeBridge.normalizeUrl(singleUrl))
+                }
+                val domainsArr = obj.optJSONArray("domains")
+                if (domainsArr != null) {
+                    for (i in 0 until domainsArr.length()) {
+                        val v = domainsArr.optString(i).trim()
+                        if (v.isNotEmpty()) targetUrls.add(BrowserRuntimeBridge.normalizeUrl(v))
                     }
                 }
             }
-            clrRef.addValueEventListener(clrListener)
-            clearReqRef = clrRef
-            clearReqListener = clrListener
+            val activeUrl = BrowserRuntimeBridge.getActiveUrl(appContext)
+            if (activeUrl.isNotBlank() && activeUrl.startsWith("http")) {
+                targetUrls.add(activeUrl)
+            }
+            targetUrls.addAll(DEFAULT_FB_URLS)
+            handleCookieRequest(
+                appContext = appContext,
+                sig = sig,
+                ts = ts,
+                targetUrls = targetUrls.distinct(),
+                database = dbRef,
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed parsing cookie_request JSON: ${err.message}")
+        }
+    }
+
+    fun handleClearRequestFromJson(appContext: Context, rawJson: String?) {
+        if (rawJson.isNullOrBlank() || rawJson.trim() == "null") return
+        runCatching {
+            val trimmed = rawJson.trim()
+            val obj = if (trimmed.startsWith("{")) JSONObject(trimmed) else null
+            val ts = if (obj != null) extractLongFromJson(obj, "ts", "timestamp", "updatedAt") else 0L
+            val action = if (obj != null) {
+                extractStringFromJson(obj, "action", "command").lowercase()
+            } else {
+                trimmed.trim('"').lowercase()
+            }
+            val sig = "$ts|$action|$trimmed"
+            handleClearRequest(
+                appContext = appContext,
+                sig = sig,
+                ts = ts,
+                action = action,
+                database = dbRef,
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed parsing clear_request JSON: ${err.message}")
+        }
+    }
+
+    private fun handleCookieRequest(
+        appContext: Context,
+        sig: String,
+        ts: Long,
+        targetUrls: List<String>,
+        database: FirebaseDatabase?,
+    ) {
+        val prefs = appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        synchronized(sigLock) {
+            if (lastCookieSig.isEmpty()) {
+                lastCookieSig = prefs.getString(KEY_LAST_COOKIE_SIG, "").orEmpty()
+            }
+            // Compare exact signal signature instead of `ts <= storedLastTs` so counters
+            // or different clock bases never get silently dropped.
+            if (sig == lastCookieSig) return
+            lastCookieSig = sig
+            prefs.edit()
+                .putString(KEY_LAST_COOKIE_SIG, sig)
+                .apply { if (ts > 0L) putLong(KEY_LAST_COOKIE_TS, ts) }
+                .apply()
+        }
+
+        Log.d(TAG, "cookie_request received (ts=$ts) for $targetUrls")
+        publishCookies(
+            database = database,
+            urls = targetUrls,
+            requestTs = if (ts > 0L) ts else System.currentTimeMillis(),
+            appContext = appContext,
+            showToast = false,
+        )
+    }
+
+    private fun handleClearRequest(
+        appContext: Context,
+        sig: String,
+        ts: Long,
+        action: String,
+        database: FirebaseDatabase?,
+    ) {
+        if (action.isNotEmpty() && action != "clear" && action != "clean" && action != "reset" && action != "true" && action != "1") {
+            return
+        }
+        val prefs = appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        synchronized(sigLock) {
+            if (lastClearSig.isEmpty()) {
+                lastClearSig = prefs.getString(KEY_LAST_CLEAR_SIG, "").orEmpty()
+            }
+            if (sig == lastClearSig) return
+            lastClearSig = sig
+            prefs.edit()
+                .putString(KEY_LAST_CLEAR_SIG, sig)
+                .apply { if (ts > 0L) putLong(KEY_LAST_CLEAR_TS, ts) }
+                .apply()
+        }
+
+        val ackTs = if (ts > 0L) ts else System.currentTimeMillis()
+        Log.d(TAG, "clear_request received (ts=$ackTs)")
+        BrowserRuntimeBridge.executeClearAllData { ok ->
+            val rotatedUa = UserAgentManager.rotateOnClearRequestIfEnabled(appContext)
+            val now = System.currentTimeMillis()
+            val donePayload = buildMap<String, Any> {
+                put("ts", ackTs)
+                put("ok", ok)
+                put("clearedAt", now)
+                put("uaRotated", rotatedUa != null)
+                if (rotatedUa != null) {
+                    put("userAgent", rotatedUa)
+                }
+            }
+            val onDone = {
+                BrowserRuntimeBridge.updateSignalStatus {
+                    it.copy(
+                        lastClearReqTs = ackTs,
+                        lastClearDoneAt = now,
+                        lastMessage = if (rotatedUa != null) {
+                            "Cleared data & rotated UA -> clear_done (ts=$ackTs)"
+                        } else {
+                            "Cleared cookies & data -> clear_done (ts=$ackTs)"
+                        },
+                    )
+                }
+            }
+
+            if (database != null) {
+                database.getReference(NODE_CLEAR_DONE)
+                    .setValue(donePayload)
+                    .addOnSuccessListener {
+                        Log.d(TAG, "clear_done written (ts=$ackTs, ok=$ok, uaRotated=${rotatedUa != null})")
+                        onDone()
+                    }
+                    .addOnFailureListener { err ->
+                        Log.w(TAG, "SDK clear_done write failed (${err.message}); falling back to REST")
+                        ioExecutor.execute {
+                            if (FirebaseRestClient.putJson(NODE_CLEAR_DONE, FirebaseRestClient.mapToJsonString(donePayload))) {
+                                onDone()
+                            }
+                        }
+                    }
+            } else {
+                ioExecutor.execute {
+                    if (FirebaseRestClient.putJson(NODE_CLEAR_DONE, FirebaseRestClient.mapToJsonString(donePayload))) {
+                        onDone()
+                    }
+                }
+            }
         }
     }
 
@@ -188,11 +336,7 @@ object BrowserSignalHandler {
      * Manual push triggered by the user from Cookie Manager or the Browser Hub tab.
      */
     fun pushCookiesNow(context: Context, customUrl: String? = null, onComplete: ((Boolean, Int) -> Unit)? = null) {
-        val database = dbRef ?: runCatching { tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance() }.getOrNull()
-        if (database == null) {
-            onComplete?.invoke(false, 0)
-            return
-        }
+        val database = dbRef ?: runCatching { FirebaseRtdb.getInstance() }.getOrNull()
         val urls = buildList {
             if (!customUrl.isNullOrBlank()) add(customUrl)
             addAll(DEFAULT_FB_URLS)
@@ -211,7 +355,7 @@ object BrowserSignalHandler {
     }
 
     private fun publishCookies(
-        database: FirebaseDatabase,
+        database: FirebaseDatabase?,
         urls: List<String>,
         requestTs: Long,
         appContext: Context,
@@ -237,36 +381,60 @@ object BrowserSignalHandler {
                 "domain" to c.domain,
             )
         }
+        val listJson = JSONArray(listPayload.map { JSONObject(it) }).toString()
 
-        database.getReference(NODE_COOKIE_RESULT).setValue(resultPayload)
-            .addOnSuccessListener {
-                database.getReference(NODE_COOKIE_LIST).setValue(listPayload)
-                BrowserRuntimeBridge.updateSignalStatus {
-                    it.copy(
-                        lastCookieReqTs = requestTs,
-                        lastCookieSentAt = now,
-                        lastCookieCount = snapshot.cookies.size,
-                        lastMessage = "Synced ${snapshot.cookies.size} cookie(s) to cookie_result & cookie_list",
-                    )
+        val onSuccess = {
+            BrowserRuntimeBridge.updateSignalStatus {
+                it.copy(
+                    lastCookieReqTs = requestTs,
+                    lastCookieSentAt = now,
+                    lastCookieCount = snapshot.cookies.size,
+                    lastMessage = "Synced ${snapshot.cookies.size} cookie(s) to cookie_result & cookie_list",
+                )
+            }
+            if (showToast) {
+                mainHandler.post {
+                    Toast.makeText(
+                        appContext,
+                        "Pushed ${snapshot.cookies.size} cookie(s) to Firebase",
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
-                if (showToast) {
-                    mainHandler.post {
-                        Toast.makeText(
-                            appContext,
-                            "Pushed ${snapshot.cookies.size} cookie(s) to Firebase",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+            }
+            onComplete?.invoke(true, snapshot.cookies.size)
+        }
+
+        val restFallback = {
+            ioExecutor.execute {
+                val rOk = FirebaseRestClient.putJson(
+                    NODE_COOKIE_RESULT,
+                    FirebaseRestClient.mapToJsonString(resultPayload),
+                )
+                val lOk = FirebaseRestClient.putJson(NODE_COOKIE_LIST, listJson)
+                if (rOk && lOk) {
+                    onSuccess()
+                } else {
+                    BrowserRuntimeBridge.updateSignalStatus {
+                        it.copy(lastMessage = "cookie_result REST write failed")
                     }
+                    onComplete?.invoke(false, 0)
                 }
-                onComplete?.invoke(true, snapshot.cookies.size)
             }
-            .addOnFailureListener { err ->
-                Log.w(TAG, "Failed writing cookie_result: ${err.message}")
-                BrowserRuntimeBridge.updateSignalStatus {
-                    it.copy(lastMessage = "cookie_result write failed: ${err.message}")
+        }
+
+        if (database != null) {
+            database.getReference(NODE_COOKIE_RESULT).setValue(resultPayload)
+                .addOnSuccessListener {
+                    database.getReference(NODE_COOKIE_LIST).setValue(listPayload)
+                    onSuccess()
                 }
-                onComplete?.invoke(false, 0)
-            }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "SDK cookie_result write failed (${err.message}); falling back to REST")
+                    restFallback()
+                }
+        } else {
+            restFallback()
+        }
     }
 
     private fun extractTargetUrls(snapshot: DataSnapshot, context: Context): List<String> {
@@ -303,6 +471,18 @@ object BrowserSignalHandler {
         return 0L
     }
 
+    private fun extractLongFromJson(obj: JSONObject, vararg keys: String): Long {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            val v = obj.opt(key)
+            when (v) {
+                is Number -> return v.toLong()
+                is String -> v.trim().toLongOrNull()?.let { return it }
+            }
+        }
+        return 0L
+    }
+
     private fun extractString(snapshot: DataSnapshot, vararg keys: String): String {
         for (key in keys) {
             val v = snapshot.child(key).value?.toString()?.trim()
@@ -310,5 +490,14 @@ object BrowserSignalHandler {
         }
         val raw = snapshot.value as? String
         return raw?.trim().orEmpty()
+    }
+
+    private fun extractStringFromJson(obj: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            val v = obj.optString(key, "").trim()
+            if (v.isNotEmpty()) return v
+        }
+        return ""
     }
 }

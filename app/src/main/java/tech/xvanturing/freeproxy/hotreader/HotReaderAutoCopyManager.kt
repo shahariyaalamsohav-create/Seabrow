@@ -144,44 +144,19 @@ object HotReaderAutoCopyManager {
                 val ref = tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance().getReference(NODE_OTP_SIGNAL)
                 val listener = object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
-                        val signal = parseSnapshot(snapshot)
-                        if (!initialFirebaseSnapshotConsumed) {
-                            initialFirebaseSnapshotConsumed = true
-                            if (signal != null && !OtpFirebaseSync.isSelfEchoSignal(signal)) {
-                                lastHandledFirebaseSignature = signal.signature
-                                if (signal.email.isNotEmpty()) {
-                                    activeSignaledEmail = signal.email
-                                    _status.value = _status.value.copy(
-                                        activeFirebaseSignalEmail = signal.email,
-                                    )
-                                }
-                            }
-                            return
-                        }
-
-                        if (signal == null) return
-                        // Never react to our own local Hot-Reader upload echoing back from Firebase
-                        if (OtpFirebaseSync.isSelfEchoSignal(signal)) return
-
-                        if (signal.email.isNotEmpty()) {
-                            activeSignaledEmail = signal.email
-                            _status.value = _status.value.copy(
-                                activeFirebaseSignalEmail = signal.email,
-                            )
-                        }
-
-                        if (!currentPrefs.autoCopyFirebaseSignal) return
-                        if (signal.signature == lastHandledFirebaseSignature) return
-                        lastHandledFirebaseSignature = signal.signature
-
-                        scope.launch {
-                            handleLiveFirebaseSignal(appContext, signal)
-                        }
+                        handleIncomingSignal(appContext, parseSnapshot(snapshot))
                     }
 
                     override fun onCancelled(error: DatabaseError) {
                         Log.w(TAG, "Firebase otp_signal listener cancelled: ${error.message}")
+                        synchronized(this@HotReaderAutoCopyManager) {
+                            if (otpSignalListener === this) {
+                                otpSignalRef = null
+                                otpSignalListener = null
+                            }
+                        }
                         _status.value = _status.value.copy(isFirebaseListening = false)
+                        mainHandler.postDelayed({ ensureFirebaseListenerAttached(appContext) }, 5_000L)
                     }
                 }
 
@@ -192,6 +167,46 @@ object HotReaderAutoCopyManager {
             }.onFailure { error ->
                 Log.w(TAG, "Failed to attach otp_signal listener: ${error.message}")
             }
+        }
+    }
+
+    fun handleOtpSignalFromJson(appContext: Context, rawJson: String?) {
+        if (rawJson.isNullOrBlank() || rawJson.trim() == "null") return
+        handleIncomingSignal(appContext, OtpFirebaseSync.parseOtpSignalJson(rawJson))
+    }
+
+    private fun handleIncomingSignal(appContext: Context, signal: FirebaseOtpSignal?) {
+        if (!initialFirebaseSnapshotConsumed) {
+            initialFirebaseSnapshotConsumed = true
+            if (signal != null && !OtpFirebaseSync.isSelfEchoSignal(signal)) {
+                lastHandledFirebaseSignature = signal.signature
+                if (signal.email.isNotEmpty()) {
+                    activeSignaledEmail = signal.email
+                    _status.value = _status.value.copy(
+                        activeFirebaseSignalEmail = signal.email,
+                    )
+                }
+            }
+            return
+        }
+
+        if (signal == null) return
+        // Never react to our own local Hot-Reader upload echoing back from Firebase
+        if (OtpFirebaseSync.isSelfEchoSignal(signal)) return
+
+        if (signal.email.isNotEmpty()) {
+            activeSignaledEmail = signal.email
+            _status.value = _status.value.copy(
+                activeFirebaseSignalEmail = signal.email,
+            )
+        }
+
+        if (!currentPrefs.autoCopyFirebaseSignal) return
+        if (signal.signature == lastHandledFirebaseSignature) return
+        lastHandledFirebaseSignature = signal.signature
+
+        scope.launch {
+            handleLiveFirebaseSignal(appContext, signal)
         }
     }
 

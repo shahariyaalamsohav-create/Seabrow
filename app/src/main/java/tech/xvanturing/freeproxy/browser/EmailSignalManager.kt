@@ -138,6 +138,43 @@ object EmailSignalManager {
         }
     }
 
+    fun handleEmailFromJson(context: Context, rawJson: String?) {
+        if (rawJson.isNullOrBlank() || rawJson.trim() == "null") return
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val trimmed = rawJson.trim()
+        val parsedEmail: String
+        val ts: Long
+        if (trimmed.startsWith("{")) {
+            val obj = runCatching { org.json.JSONObject(trimmed) }.getOrNull() ?: return
+            parsedEmail = listOf("email", "mail", "value")
+                .firstNotNullOfOrNull { key ->
+                    if (obj.has(key) && !obj.isNull(key)) obj.optString(key).trim().takeIf { it.isNotEmpty() } else null
+                }
+                .orEmpty()
+            ts = listOf("ts", "timestamp", "updatedAt")
+                .firstNotNullOfOrNull { key ->
+                    if (obj.has(key) && !obj.isNull(key)) obj.optLong(key, 0L).takeIf { it > 0L } else null
+                } ?: System.currentTimeMillis()
+        } else {
+            parsedEmail = trimmed.trim('"').trim()
+            ts = System.currentTimeMillis()
+        }
+        if (parsedEmail == _state.value.currentEmail && parsedEmail.isNotEmpty()) return
+        if (parsedEmail.isNotBlank()) {
+            prefs.edit()
+                .putString(KEY_EMAIL, parsedEmail)
+                .putLong(KEY_UPDATED_AT, ts)
+                .apply()
+            _state.value = EmailSignalState(
+                listening = true,
+                currentEmail = parsedEmail,
+                updatedAt = ts,
+                lastMessage = "Synced email from Firebase",
+            )
+        }
+    }
+
     /**
      * Writes [email] to the Firebase RTDB `email` node.
      */
@@ -149,13 +186,9 @@ object EmailSignalManager {
         val clean = email.trim()
         val appContext = context.applicationContext
         val database = dbRef ?: runCatching { tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance() }.getOrNull()
-        if (database == null) {
-            onComplete?.invoke(false)
-            return
-        }
 
         val now = System.currentTimeMillis()
-        val payload = if (clean.isEmpty()) {
+        val payload: Any = if (clean.isEmpty()) {
             ""
         } else {
             mapOf(
@@ -164,35 +197,56 @@ object EmailSignalManager {
             )
         }
 
-        database.getReference(NODE_EMAIL).setValue(payload)
-            .addOnSuccessListener {
-                appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_EMAIL, clean)
-                    .putLong(KEY_UPDATED_AT, now)
-                    .apply()
-                _state.value = _state.value.copy(
-                    currentEmail = clean,
-                    updatedAt = now,
-                    lastMessage = if (clean.isEmpty()) "Cleared email node" else "Pushed email to Firebase",
-                )
-                mainHandler.post {
-                    Toast.makeText(
-                        appContext,
-                        if (clean.isEmpty()) "Cleared email signal" else "Email pushed to Firebase",
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-                onComplete?.invoke(true)
+        val onOk = {
+            appContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_EMAIL, clean)
+                .putLong(KEY_UPDATED_AT, now)
+                .apply()
+            _state.value = _state.value.copy(
+                currentEmail = clean,
+                updatedAt = now,
+                lastMessage = if (clean.isEmpty()) "Cleared email node" else "Pushed email to Firebase",
+            )
+            mainHandler.post {
+                Toast.makeText(
+                    appContext,
+                    if (clean.isEmpty()) "Cleared email signal" else "Email pushed to Firebase",
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            .addOnFailureListener { err ->
-                Log.w(TAG, "Failed writing email node: ${err.message}")
-                _state.value = _state.value.copy(lastMessage = "email write failed: ${err.message}")
-                mainHandler.post {
-                    Toast.makeText(appContext, "Email write failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            onComplete?.invoke(true)
+        }
+
+        val restWrite = {
+            Thread {
+                val jsonBody = if (clean.isEmpty()) {
+                    "\"\""
+                } else {
+                    tech.xvanturing.freeproxy.data.FirebaseRestClient.mapToJsonString(
+                        mapOf("email" to clean, "ts" to now),
+                    )
                 }
-                onComplete?.invoke(false)
-            }
+                val ok = tech.xvanturing.freeproxy.data.FirebaseRestClient.putJson(NODE_EMAIL, jsonBody)
+                if (ok) {
+                    onOk()
+                } else {
+                    _state.value = _state.value.copy(lastMessage = "email write failed")
+                    onComplete?.invoke(false)
+                }
+            }.start()
+        }
+
+        if (database != null) {
+            database.getReference(NODE_EMAIL).setValue(payload)
+                .addOnSuccessListener { onOk() }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "SDK email write failed (${err.message}); falling back to REST")
+                    restWrite()
+                }
+        } else {
+            restWrite()
+        }
     }
 
     fun copyCurrentEmail(context: Context): Boolean {
