@@ -1,0 +1,5 @@
+{
+  "firebase_database_url": "",
+  "poll_interval_seconds": 2.0,
+  "auto_copy_firebase_otp_only": true
+}

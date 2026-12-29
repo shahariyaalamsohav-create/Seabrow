@@ -1,0 +1,10 @@
+v 26 Helen Keller
+
+- Neu: Barrierefreier Lesemodus (WCAG 2.1 AA) mit Übersichtskarten, Inhaltsverzeichnis (29+ Sprachen), CSP & Material-Theme
+- Neu: Hintergrund-Wiedergabe für Medien mit Benachrichtigungssteuerung
+- Fix: Umrandete Buttons in der App-Leiste für besseren Kontrast
+- Fix: X-Requested-With-Header entfernt (#1303)
+- Fix: Themed App-Icon (#1304)
+- Fix: Lokale Webseiten laden (#1302)
+- Fix: Tracking-Links bereinigen inkl. Amazon & eBay (#1309)
+- Bereinigt: Alten DNT-Header entfernt

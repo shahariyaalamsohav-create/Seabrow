@@ -1,0 +1,529 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SRA</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_configs">Profiles</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home -->
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_error">Error</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="home_no_profile">No profile selected</string>
+    <string name="home_no_profile_hint">Add a proxy profile to get started</string>
+    <string name="home_select_profile">Choose profile</string>
+    <string name="home_active_profile">Active profile</string>
+    <string name="home_upload">Upload</string>
+    <string name="home_download">Download</string>
+    <string name="home_connections">Sessions</string>
+    <string name="home_routing">Routing</string>
+    <string name="home_routing_all">All apps</string>
+    <plurals name="home_routing_allow">
+        <item quantity="one">%1$d app allowed</item>
+        <item quantity="other">%1$d apps allowed</item>
+    </plurals>
+    <plurals name="home_routing_disallow">
+        <item quantity="one">%1$d app bypassed</item>
+        <item quantity="other">%1$d apps bypassed</item>
+    </plurals>
+
+    <!-- Profiles -->
+    <string name="profiles_title">Proxy profiles</string>
+    <string name="profiles_empty">No profiles yet</string>
+    <string name="profiles_empty_hint">Tap + to add a SOCKS5 or HTTP proxy</string>
+    <string name="profile_add">Add profile</string>
+    <string name="profile_edit">Edit profile</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_type">Protocol</string>
+    <string name="profile_host">Server</string>
+    <string name="profile_port">Port</string>
+    <string name="profile_auth">Authentication</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_password">Password</string>
+    <string name="profile_in_use">In use</string>
+    <string name="profile_switched_toast">Switched to %1$s</string>
+    <string name="profile_delete_title">Delete profile?</string>
+    <string name="profile_delete_message">“%1$s” will be removed permanently.</string>
+    <string name="profile_duplicate">Duplicate</string>
+    <string name="profile_import">Import</string>
+    <string name="profile_export">Export</string>
+    <string name="profile_import_file">Import from file</string>
+    <string name="profile_import_paste">Paste JSON or proxy list</string>
+    <string name="profile_export_json_file">Export JSON file</string>
+    <string name="profile_export_txt_file">Export text list (.txt)</string>
+    <string name="profile_export_copy_json">Copy JSON backup</string>
+    <string name="profile_export_copy_list">Copy proxy list</string>
+    <string name="profile_import_dialog_title">Import proxy profiles</string>
+    <string name="profile_import_dialog_hint">Paste JSON backup or one proxy per line:\nsocks5://user:pass@host:port#Name\nhost:port:user:pass</string>
+    <string name="profile_import_default_protocol">Default protocol for plain lines</string>
+    <string name="profile_import_paste_clipboard">Paste</string>
+    <string name="profile_import_detected_count">%1$d valid profile(s) detected</string>
+    <string name="profile_import_success">Imported %1$d profile(s)</string>
+    <string name="profile_import_success_skipped">Imported %1$d profile(s) · %2$d duplicate(s) skipped</string>
+    <string name="profile_import_all_duplicates">All %1$d profile(s) already exist</string>
+    <string name="profile_import_empty">No valid proxy profiles found</string>
+    <string name="profile_import_failed">Import failed</string>
+    <string name="profile_export_success">Exported %1$d profile(s)</string>
+    <string name="profile_export_failed">Export failed</string>
+    <string name="profile_export_copied">Copied %1$d profile(s) to clipboard</string>
+    <string name="profile_export_empty">No profiles to export</string>
+    <string name="error_name_required">Name is required</string>
+    <string name="error_host_required">Server address is required</string>
+    <string name="error_port_invalid">Port must be between 1 and 65535</string>
+
+    <!-- Apps -->
+    <string name="apps_title">Per-app proxy</string>
+    <string name="apps_mode">Mode</string>
+    <string name="apps_mode_all">All apps</string>
+    <string name="apps_mode_allow">Allow list</string>
+    <string name="apps_mode_disallow">Bypass list</string>
+    <string name="apps_mode_all_desc">Every app goes through the proxy</string>
+    <string name="apps_mode_allow_desc">Only selected apps go through the proxy</string>
+    <string name="apps_mode_disallow_desc">Selected apps bypass the proxy</string>
+    <string name="apps_search">Search apps</string>
+    <plurals name="apps_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="apps_show_system">Show system apps</string>
+    <string name="apps_select_all">Select all</string>
+    <string name="apps_clear">Clear</string>
+    <string name="apps_restart_hint">Changes apply after reconnecting</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_desc">Use colors from your wallpaper (Android 12+)</string>
+    <string name="settings_network">Network</string>
+    <string name="settings_dns">DNS server</string>
+    <string name="settings_mtu">MTU</string>
+    <string name="settings_ipv6">Block IPv6</string>
+    <string name="settings_ipv6_desc">Capture IPv6 traffic in the tunnel and drop it, so it cannot leak around the proxy</string>
+    <string name="settings_bypass_lan">Bypass private networks</string>
+    <string name="settings_bypass_lan_desc">Send LAN traffic directly instead of through the proxy</string>
+    <string name="settings_auto_start">Start on boot</string>
+    <string name="settings_auto_start_desc">Reconnect the last profile after restart</string>
+    <string name="settings_about">About</string>
+    <string name="settings_contact_developer">Contact developer</string>
+    <string name="settings_contact_developer_handle">t.me/shahariyaa</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_reset">Reset to defaults</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">VPN status</string>
+    <string name="notif_channel_desc">Shows the tunnel state and traffic counters</string>
+    <string name="notif_connected_title">Connected · %1$s</string>
+    <string name="notif_connecting_title">Connecting…</string>
+    <string name="notif_traffic">↑ %1$s   ↓ %2$s</string>
+    <string name="notif_action_stop">Disconnect</string>
+
+    <!-- Common -->
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+
+    <!-- Logging -->
+    <string name="nav_logging">Logging</string>
+    <string name="log_title">Logging</string>
+    <string name="log_clear">Clear log</string>
+    <string name="log_empty">No activity yet</string>
+    <string name="log_empty_hint">Connect a profile to see DNS lookups and connections here</string>
+    <string name="log_scroll_to_bottom">Jump to latest</string>
+    <string name="log_search">Search logs</string>
+    <string name="log_filter_all">All apps</string>
+    <string name="log_pause">Pause recording</string>
+    <string name="log_resume">Resume recording</string>
+    <string name="log_export">Export CSV</string>
+    <string name="log_export_success">Log exported</string>
+    <string name="log_export_failed">Export failed</string>
+    <string name="log_no_match">No matching entries</string>
+    <string name="log_filter_title">Filter by app</string>
+    <string name="log_filter_more">More</string>
+    <string name="log_block_domain">Block %1$s</string>
+    <string name="log_block_domain_exists">Already in blocklist</string>
+    <string name="log_block_domain_added">Added %1$s to DNS blocklist</string>
+
+    <!-- DNS resolution -->
+    <string name="profile_dns_mode">DNS resolution</string>
+    <string name="dns_mode_proxy">Through proxy</string>
+    <string name="dns_mode_direct">Direct</string>
+    <string name="dns_mode_proxy_desc">Lookups go through the proxy — the local network cannot see them</string>
+    <string name="dns_mode_direct_desc">Lookups go out directly — faster, but visible to the local network</string>
+
+    <!-- Connectivity check -->
+    <string name="profile_test">Test connection</string>
+    <string name="profile_test_running">Testing…</string>
+    <string name="profile_test_success">Proxy reachable (%1$d ms)</string>
+
+    <!-- DNS blocking -->
+    <string name="settings_dns_block">DNS blocking</string>
+    <string name="dns_block_title">DNS blocking</string>
+    <string name="dns_block_enable">Block DNS queries</string>
+    <string name="dns_block_enable_desc">Answer matching queries locally instead of forwarding them</string>
+    <string name="dns_block_response_ip">Response IP</string>
+    <string name="dns_block_response_ip_desc">A queries matching a rule are answered with this address</string>
+    <string name="dns_block_invalid_ip">Enter a valid IPv4 address</string>
+    <string name="dns_block_apps">Apps</string>
+    <string name="dns_block_apps_desc">Every DNS query from selected apps is blocked</string>
+    <plurals name="dns_block_apps_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="dns_block_apps_only_selected">Selected only</string>
+    <string name="dns_block_domains">Domains</string>
+    <string name="dns_block_domains_hint">example.com covers its subdomains; *.example.com matches subdomains only</string>
+    <string name="dns_block_domain_add">Add domain</string>
+    <string name="dns_block_domain_input">example.com or *.example.com</string>
+    <string name="dns_block_domain_empty">No domain rules yet</string>
+    <string name="dns_block_domain_source">From %1$s</string>
+    <string name="dns_block_import">Import from file</string>
+    <string name="dns_block_import_success">Imported %1$d domains</string>
+    <string name="dns_block_import_failed">Import failed</string>
+    <string name="dns_block_restart_hint">Changes apply after reconnecting</string>
+    <string name="dns_block_on">On</string>
+    <string name="dns_block_off">Off</string>
+
+    <!-- Auto stop -->
+    <string name="settings_stop_on_loss">Stop automatically</string>
+    <string name="settings_stop_on_loss_desc">Stop the tunnel when the underlying network is lost</string>
+    <string name="settings_per_app">Per-app proxy</string>
+
+    <!-- Floating button -->
+    <string name="floating_button_title">Floating button</string>
+    <string name="floating_button_desc">Show a draggable button over other apps to connect or disconnect</string>
+    <string name="floating_permission_title">Allow display over other apps</string>
+    <string name="floating_permission_message">Grant overlay permission so the floating proxy button stays visible over other apps.</string>
+    <string name="floating_permission_grant">Open settings</string>
+    <string name="floating_permission_denied">Overlay permission is required to show the floating button</string>
+    <string name="floating_no_profile_toast">Add a proxy profile first</string>
+    <string name="floating_notif_channel_name">Floating button</string>
+    <string name="floating_notif_channel_desc">Keeps the floating proxy toggle visible over other apps</string>
+    <string name="floating_notif_title">Floating proxy button</string>
+    <string name="floating_notif_hide">Hide</string>
+    <string name="floating_cd_connect">Connect proxy</string>
+    <string name="floating_cd_disconnect">Disconnect proxy</string>
+    <string name="floating_cd_connecting">Connecting proxy</string>
+
+    <!-- Auto timer loop -->
+    <string name="timer_title">Auto timer loop</string>
+    <string name="timer_subtitle">Auto-connect and disconnect proxy on a schedule</string>
+    <string name="timer_summary_loop">Start %1$ds · On %2$ds · Off %3$ds (Loop)</string>
+    <string name="timer_summary_once">Start %1$ds · On %2$ds (Once)</string>
+    <string name="timer_action_start">Start timer</string>
+    <string name="timer_action_stop">Stop timer</string>
+    <string name="home_timer_fab_label">Auto timer</string>
+    <string name="home_timer_fab_running">Timer · %1$ds</string>
+    <string name="timer_status_idle">Timer stopped</string>
+    <string name="timer_status_idle_hint">Configure intervals below and tap Start</string>
+    <string name="timer_phase_waiting_initial">Auto-connecting in %1$ds</string>
+    <string name="timer_phase_connected">Connected · disconnecting in %1$ds</string>
+    <string name="timer_phase_disconnected">Disconnected · reconnecting in %1$ds</string>
+    <string name="timer_cycle_badge">Cycle %1$d</string>
+    <string name="timer_presets">Quick presets</string>
+    <string name="timer_preset_label">On %1$ds / Off %2$ds</string>
+    <string name="timer_schedule_section">Schedule (seconds)</string>
+    <string name="timer_initial_delay">Start delay (sec)</string>
+    <string name="timer_initial_delay_hint">Wait before first auto-connect (0 = connect immediately)</string>
+    <string name="timer_connect_duration">Stay connected (sec)</string>
+    <string name="timer_connect_duration_hint">Proxy stays connected this long before auto-disconnect</string>
+    <string name="timer_disconnect_duration">Reconnect interval (sec)</string>
+    <string name="timer_disconnect_duration_hint">Wait this long after disconnecting before connecting again</string>
+    <string name="timer_repeat_loop">Repeat loop</string>
+    <string name="timer_repeat_loop_desc">Continuously repeat connect and disconnect cycles</string>
+    <string name="timer_running_edit_hint">Stop the timer to change intervals</string>
+    <string name="timer_flow_preview">Wait %1$ds → On %2$ds → Off %3$ds → Repeat</string>
+    <string name="timer_flow_preview_instant">On %1$ds → Off %2$ds → Repeat</string>
+    <string name="timer_flow_preview_once">Wait %1$ds → On %2$ds → Disconnect</string>
+    <string name="timer_flow_preview_instant_once">On %1$ds → Disconnect</string>
+    <string name="timer_completed_toast">Timer cycle completed</string>
+    <string name="timer_vpn_permission_required">Please grant VPN permission first</string>
+    <string name="timer_notif_channel_name">Auto timer loop</string>
+    <string name="timer_notif_channel_desc">Shows live countdown for automatic proxy connect/disconnect loop</string>
+    <string name="timer_notif_title">Proxy timer loop</string>
+    <string name="timer_unit_sec">sec</string>
+
+    <!-- Synced Auto Clicker -->
+    <string name="clicker_section_title">Synced auto clicker</string>
+    <string name="clicker_sync_title">Sync auto clicker with timer</string>
+    <string name="clicker_sync_desc">Run floating auto clicker automatically with every proxy loop</string>
+    <string name="clicker_overlay_title">Show floating clicker panel</string>
+    <string name="clicker_overlay_desc">Display floating control bar and numbered targets over other apps</string>
+    <string name="clicker_accessibility_label">SRA Auto Clicker</string>
+    <string name="clicker_accessibility_desc">Performs automatic screen taps on your placed click targets synced with the SRA timer loop.</string>
+    <string name="clicker_accessibility_ready">Click service active</string>
+    <string name="clicker_accessibility_needed">Enable accessibility to tap</string>
+    <string name="clicker_accessibility_enable">Enable</string>
+    <string name="clicker_accessibility_required_toast">Enable SRA Auto Clicker in Accessibility settings first</string>
+    <string name="clicker_targets_count">%1$d target(s) on screen</string>
+    <string name="clicker_no_targets">Show floating panel to place targets</string>
+    <string name="clicker_lead_title">Start before proxy connects (sec)</string>
+    <string name="clicker_lead_hint">How many seconds before proxy auto-connects clicking begins (0 = at connect)</string>
+    <string name="clicker_duration_title">Auto clicking duration (sec)</string>
+    <string name="clicker_duration_hint">How long auto clicking keeps tapping in each loop</string>
+    <string name="clicker_interval_title">Click speed interval (ms)</string>
+    <string name="clicker_interval_hint">Delay in milliseconds between each tap</string>
+    <string name="clicker_unit_ms">ms</string>
+    <string name="clicker_shift_title">Next loops shift (after 1st loop)</string>
+    <string name="clicker_shift_hint">Use − to start earlier or + to start later on loops 2, 3…</string>
+    <string name="clicker_shift_earlier">%1$ds earlier than 1st loop</string>
+    <string name="clicker_shift_later">%1$ds later than 1st loop</string>
+    <string name="clicker_shift_same">Same timing as 1st loop</string>
+    <string name="clicker_shift_reset">Reset</string>
+    <string name="clicker_shift_plus_cd">Shift next loops 1 second later</string>
+    <string name="clicker_shift_minus_cd">Shift next loops 1 second earlier</string>
+    <string name="clicker_preview_loop1_before">Loop 1: starts %1$ds before connect · clicks %2$ds</string>
+    <string name="clicker_preview_loop1_at">Loop 1: starts at connect · clicks %1$ds</string>
+    <string name="clicker_preview_next_before">Loop 2+: starts %1$ds before connect · clicks %2$ds</string>
+    <string name="clicker_preview_next_at">Loop 2+: starts at connect · clicks %1$ds</string>
+    <string name="clicker_preview_next_after">Loop 2+: starts %1$ds after connect · clicks %2$ds</string>
+    <string name="clicker_active_badge">Clicking · %1$ds</string>
+    <string name="clicker_add_target">Add click target</string>
+    <string name="clicker_remove_target">Remove last click target</string>
+    <string name="clicker_open_settings">Open timer and clicker settings</string>
+    <string name="clicker_drag_handle">Move control bar</string>
+    <string name="clicker_max_targets_toast">Maximum %1$d targets supported</string>
+    <string name="clicker_notif_channel_name">Auto clicker panel</string>
+    <string name="clicker_notif_channel_desc">Keeps the floating auto clicker controls visible over other apps</string>
+    <string name="clicker_notif_title">Auto clicker panel active</string>
+    <string name="clicker_notif_desc">Drag targets, tap a target to set its delay, and press Play</string>
+    <string name="clicker_target_delay_prompt">The delay time before performing the next action</string>
+    <string name="clicker_unit_milliseconds">Milliseconds</string>
+    <string name="clicker_unit_seconds">Seconds</string>
+    <string name="clicker_unit_minutes">Minutes</string>
+    <string name="clicker_dialog_ok">OK</string>
+    <string name="clicker_target_delay_hint">Tap any numbered target on screen to set its own delay time</string>
+    <string name="clicker_minimize_cd">Tap to minimize and hide targets, drag to move</string>
+    <string name="clicker_expand_cd">Tap to expand control bar and show targets</string>
+    <string name="clicker_profiles_title">Clicker Profiles</string>
+    <string name="clicker_profiles_subtitle">Each profile saves its own targets &amp; triggers via Firebase</string>
+    <string name="clicker_profile_picker_cd">Switch auto clicker profile</string>
+    <string name="clicker_profile_add">Add Profile</string>
+    <string name="clicker_profile_delete_cd">Delete profile</string>
+    <string name="clicker_profile_targets_fmt">%1$d target(s) · %2$s</string>
+    <string name="clicker_profile_switched_toast">Switched to %1$s</string>
+    <string name="clicker_profile_created_toast">Created %1$s</string>
+    <string name="clicker_profile_firebase_hint">Firebase node: %1$s (start_click / stop_click)</string>
+    <string name="clicker_profile_not_found_toast">Clicker profile not found: %1$s</string>
+    <string name="clicker_remote_started_profile">Auto Clicking Started (%1$s)</string>
+    <string name="clicker_remote_stopped_profile">Auto Clicking Stopped (%1$s)</string>
+    <string name="clicker_dialog_close">Close</string>
+    <string name="clicker_presets_title">Clicker presets</string>
+    <string name="clicker_presets_subtitle">Save &amp; load all profile targets, delays, and timing</string>
+    <string name="clicker_preset_save_btn">Save preset</string>
+    <string name="clicker_presets_empty">No saved presets yet. Set up your targets and tap Save preset.</string>
+    <string name="clicker_preset_save_dialog_title">Save clicker preset</string>
+    <string name="clicker_preset_rename_dialog_title">Rename preset</string>
+    <string name="clicker_preset_name_label">Preset name</string>
+    <string name="clicker_preset_default_name">Preset %1$d</string>
+    <string name="clicker_preset_save_summary">Saves %1$d profile(s), %2$d target(s), and current timing settings.</string>
+    <string name="clicker_preset_meta_fmt">%1$d profiles · %2$d targets · %3$ds/%4$ds · %5$s</string>
+    <string name="clicker_preset_loop_on">Loop</string>
+    <string name="clicker_preset_loop_once">Once</string>
+    <string name="clicker_preset_load_btn">Load</string>
+    <string name="clicker_preset_update_btn">Update</string>
+    <string name="clicker_preset_overwrite_title">Update preset?</string>
+    <string name="clicker_preset_overwrite_message">Overwrite “%1$s” with your current %2$d profile(s), %3$d target(s), and timing settings?</string>
+    <string name="clicker_preset_delete_title">Delete preset?</string>
+    <string name="clicker_preset_delete_message">“%1$s” will be deleted permanently.</string>
+    <string name="clicker_preset_update_cd">Update preset with current setup</string>
+    <string name="clicker_preset_rename_cd">Rename preset</string>
+    <string name="clicker_preset_delete_cd">Delete preset</string>
+    <string name="clicker_preset_saved_toast">Saved preset “%1$s”</string>
+    <string name="clicker_preset_updated_toast">Updated preset “%1$s”</string>
+    <string name="clicker_preset_loaded_toast">Loaded preset “%1$s”</string>
+    <string name="clicker_preset_deleted_toast">Deleted preset</string>
+    <string name="clicker_preset_import">Import</string>
+    <string name="clicker_preset_export">Export</string>
+    <string name="clicker_preset_import_file">Import from JSON file</string>
+    <string name="clicker_preset_import_paste">Paste preset JSON</string>
+    <string name="clicker_preset_export_file">Export all to JSON file</string>
+    <string name="clicker_preset_export_copy">Copy all presets JSON</string>
+    <string name="clicker_preset_share_cd">Share or export this preset</string>
+    <string name="clicker_preset_import_dialog_title">Import clicker presets</string>
+    <string name="clicker_preset_import_dialog_hint">Paste SRA preset JSON copied from another device…</string>
+    <string name="clicker_preset_import_detected">%1$d valid preset(s) detected</string>
+    <string name="clicker_preset_import_success">Imported %1$d preset(s)</string>
+    <string name="clicker_preset_import_success_skipped">Imported %1$d preset(s) · %2$d duplicate(s) skipped</string>
+    <string name="clicker_preset_import_all_duplicates">All %1$d preset(s) already exist</string>
+    <string name="clicker_preset_import_empty">No valid clicker presets found</string>
+    <string name="clicker_preset_import_failed">Preset import failed</string>
+    <string name="clicker_preset_export_success">Exported %1$d preset(s)</string>
+    <string name="clicker_preset_export_failed">Preset export failed</string>
+    <string name="clicker_preset_export_copied">Copied %1$d preset(s) JSON to clipboard</string>
+    <string name="clicker_preset_single_copied">Copied “%1$s” JSON to clipboard</string>
+    <string name="clicker_preset_export_empty">No presets to export yet</string>
+
+    <!-- Hot-Reader Mail OTP Reader -->
+    <string name="nav_hot_reader">Hot-Reader</string>
+    <string name="hot_reader_title">Hot-Reader</string>
+    <string name="hot_reader_start_floating">Start Floating</string>
+    <string name="hot_reader_stop_floating">Stop Floating</string>
+    <string name="hot_reader_mail_box">Mail Box</string>
+    <string name="hot_reader_tab_single">Single Mail</string>
+    <string name="hot_reader_tab_bulk">Bulk Mode</string>
+    <string name="hot_reader_single_placeholder">email|password|refresh_token|client_id</string>
+    <string name="hot_reader_bulk_placeholder">Bulk Mail Box (one account per line)</string>
+    <string name="hot_reader_bulk_pasted_count">%1$d accounts pasted</string>
+    <string name="hot_reader_api_provider_label">API Provider</string>
+    <string name="hot_reader_api_mode_label">Connection Mode</string>
+    <string name="hot_reader_filter_label">Mail Filter Type: %1$s</string>
+    <string name="hot_reader_save">Save</string>
+    <string name="hot_reader_save_all">Save All</string>
+    <string name="hot_reader_delete_all">Delete All</string>
+    <string name="hot_reader_auto_read_on">Auto-read 3s · On</string>
+    <string name="hot_reader_auto_read_paused">Auto-read 3s · Paused</string>
+    <string name="hot_reader_saved_count">%1$d saved</string>
+    <string name="hot_reader_saved_and_remaining">%1$d saved · %2$s left</string>
+    <string name="hot_reader_pause">Pause</string>
+    <string name="hot_reader_resume">Resume</string>
+    <string name="hot_reader_refresh">Refresh</string>
+    <string name="hot_reader_waiting_short">Waiting…</string>
+    <string name="hot_reader_waiting_mail">Waiting for verification code…</string>
+    <string name="hot_reader_empty_title">No mail accounts saved</string>
+    <string name="hot_reader_empty_hint">Paste email|password|refresh_token|client_id above and tap Save</string>
+    <string name="hot_reader_saved_toast">Saved %1$d account(s) · Auto-read started</string>
+    <string name="hot_reader_invalid_format">Invalid format. Use email|password|refresh_token|client_id</string>
+    <string name="hot_reader_empty_list_toast">Save at least one mail account first</string>
+    <string name="hot_reader_copy_email">Copy email</string>
+    <string name="hot_reader_copy_code">Copy code</string>
+    <string name="hot_reader_copied_email">Copied email</string>
+    <string name="hot_reader_copied_code">Copied code: %1$s</string>
+    <string name="hot_reader_no_code_yet">No OTP code received yet</string>
+    <string name="hot_reader_floating_empty">No mail saved</string>
+    <string name="hot_reader_floating_otp_fmt">OTP: %1$s</string>
+    <string name="hot_reader_floating_drag_cd">Move floating OTP bar</string>
+    <string name="hot_reader_floating_collapse_cd">Minimize floating OTP bar</string>
+    <string name="hot_reader_floating_expand_cd">Expand floating OTP bar</string>
+    <string name="hot_reader_notif_channel_name">Hot-Reader OTP bar</string>
+    <string name="hot_reader_notif_channel_desc">Reads verification emails every 3 seconds and keeps the floating OTP bar active</string>
+    <string name="hot_reader_notif_polling">Auto-reading mail every 3s (up to 3h)</string>
+    <string name="hot_reader_notif_floating">Floating OTP bar active</string>
+    <string name="hot_reader_stop_all">Stop</string>
+    <string name="hot_reader_auto_copy_section_title">Firebase Signal Auto-Copy</string>
+    <string name="hot_reader_auto_copy_latest_title">Auto-Copy Latest Code</string>
+    <string name="hot_reader_auto_copy_latest_desc">Automatically copy OTP to clipboard when any mail gets a new code</string>
+    <string name="hot_reader_auto_copy_firebase_title">Firebase Signal Auto-Copy</string>
+    <string name="hot_reader_auto_copy_firebase_desc">Only copies OTP for the email signaled by Firebase — no other mail will auto-copy</string>
+    <string name="hot_reader_auto_copied_latest_toast">Auto-copied OTP: %1$s</string>
+    <string name="hot_reader_auto_copied_firebase_toast">Firebase signal copied OTP: %1$s</string>
+    <string name="hot_reader_auto_copy_last_copied">Last auto-copied: %1$s</string>
+    <string name="hot_reader_auto_copy_firebase_email">Firebase signal mail: %1$s</string>
+    <string name="hot_reader_auto_copy_listening">Live</string>
+
+    <!-- Firebase Realtime Database proxy_signal & auto_clicker -->
+    <string name="proxy_signal_connecting">Proxy Connecting…</string>
+    <string name="proxy_signal_disconnected">Proxy Disconnected</string>
+    <string name="clicker_auto_loop_title">Auto Loop (1 → N → 1)</string>
+    <string name="clicker_auto_loop_desc_on">ON: After clicking the last target, loops back to target 1</string>
+    <string name="clicker_auto_loop_desc_off">OFF: Clicks targets 1 to last once and then stops</string>
+    <string name="clicker_auto_loop_on_toast">Auto Loop: ON (repeats 1 → N → 1)</string>
+    <string name="clicker_auto_loop_off_toast">Auto Loop: OFF (clicks 1 → N once)</string>
+    <string name="clicker_remote_started">Auto Clicking Started</string>
+    <string name="clicker_remote_stopped">Auto Clicking Stopped</string>
+
+    <!-- MTOOL Suite -->
+    <string name="back">Back</string>
+    <string name="nav_mtool">MTOOL</string>
+    <string name="mtool_title">MTOOL</string>
+    <string name="mtool_subtitle">Facebook utilities &amp; daily productivity tools</string>
+    <string name="mtool_section_fbtool">FBTOOL</string>
+    <string name="mtool_section_otool">OTOOL</string>
+    <string name="mtool_cuser_title">C-USER</string>
+    <string name="mtool_cuser_subtitle">Extract numeric Facebook UIDs from cookies</string>
+    <string name="mtool_live_title">LIVE</string>
+    <string name="mtool_live_subtitle">Check Live &amp; Dead Facebook UIDs in batches</string>
+    <string name="mtool_notepad_title">NOTEPAD</string>
+    <string name="mtool_notepad_subtitle">Save notes, cookies, UIDs &amp; quick snippets</string>
+    <string name="mtool_rpassword_title">RPASSWARD</string>
+    <string name="mtool_rpassword_subtitle">Generate strong, secure random passwords</string>
+
+    <!-- C-USER Extractor -->
+    <string name="cuser_input_label">Paste cookies (one per line)</string>
+    <string name="cuser_input_placeholder">sb=...; c_user=61596933525330; xs=...</string>
+    <string name="cuser_extract_button">Extract C-USER</string>
+    <string name="cuser_send_to_live">Check Live</string>
+    <string name="cuser_clear">Clear</string>
+    <string name="cuser_copy_all">Copy All</string>
+    <string name="cuser_extracted_toast">Extracted %1$d UID(s)</string>
+    <string name="cuser_no_found_toast">No valid c_user found</string>
+    <string name="cuser_copied_toast">Copied to clipboard</string>
+
+    <!-- Live UID Checker -->
+    <string name="live_header_title">Check Live UID Facebook</string>
+    <string name="live_header_subtitle">Check UID status (Facebook account)</string>
+    <string name="live_input_label">Please enter the UID list (one per line)</string>
+    <string name="live_input_placeholder">Example:\n100012345678901\n100023456789012\n100034567890123</string>
+    <string name="live_btn_check">Check</string>
+    <string name="live_btn_checking">Checking…</string>
+    <string name="live_btn_reset">Reset</string>
+    <string name="live_mode_uid">UID</string>
+    <string name="live_mode_full">Full</string>
+    <string name="live_layout_separated">Separated</string>
+    <string name="live_layout_compact">Compact</string>
+    <string name="live_account_title">Live Account (%1$d)</string>
+    <string name="live_dead_account_title">Dead Account (%1$d)</string>
+    <string name="live_no_results">No results yet</string>
+    <string name="live_export">Export</string>
+    <string name="live_copied_toast">Copied %1$d item(s)</string>
+
+    <!-- Notepad -->
+    <string name="notepad_new_note">New Note</string>
+    <string name="notepad_search_placeholder">Search notes…</string>
+    <string name="notepad_title_hint">Title</string>
+    <string name="notepad_content_hint">Write your note, cookies, UIDs, or text…</string>
+    <string name="notepad_empty_title">No notes yet</string>
+    <string name="notepad_empty_hint">Tap New Note to save text locally on your device</string>
+    <string name="notepad_saved_toast">Note saved</string>
+    <string name="notepad_untitled">Untitled note</string>
+    <string name="notepad_copy">Copy</string>
+
+    <!-- RPASSWARD Generator -->
+    <string name="rpass_header_title">Password Generator</string>
+    <string name="rpass_header_subtitle">Generate strong, secure random passwords</string>
+    <string name="rpass_privacy_banner">Passwords are generated entirely on your device. No data is sent to any server.</string>
+    <string name="rpass_settings">Settings</string>
+    <string name="rpass_length">LENGTH</string>
+    <string name="rpass_characters">CHARACTERS</string>
+    <string name="rpass_uppercase">Uppercase (A-Z)</string>
+    <string name="rpass_lowercase">Lowercase (a-z)</string>
+    <string name="rpass_numbers">Numbers (0-9)</string>
+    <string name="rpass_symbols">Symbols (!@#$%^&amp;*)</string>
+    <string name="rpass_quantity">QUANTITY</string>
+    <string name="rpass_generate">Generate</string>
+    <string name="rpass_reset">Reset</string>
+    <string name="rpass_results">Results</string>
+    <string name="rpass_empty_results">Generate passwords to see results</string>
+    <string name="rpass_copy_all">Copy All</string>
+    <string name="rpass_copied_toast">Password copied</string>
+
+    <!-- First-launch Permissions Popup -->
+    <string name="permissions_dialog_title">App Permissions</string>
+    <string name="permissions_dialog_subtitle">Allow these permissions once so VPN, floating controls, Hot-Reader, and Auto Clicker work smoothly.</string>
+    <string name="permissions_progress">%1$d of %2$d granted</string>
+    <string name="permissions_all_granted">All permissions are ready</string>
+    <string name="permissions_notifications_title">Notifications</string>
+    <string name="permissions_notifications_desc">Show live VPN, timer, and Hot-Reader status updates</string>
+    <string name="permissions_overlay_title">Display over other apps</string>
+    <string name="permissions_overlay_desc">Required for floating VPN button, Hot-Reader bar, and Auto Clicker</string>
+    <string name="permissions_vpn_title">VPN connection</string>
+    <string name="permissions_vpn_desc">Create a local VPN tunnel to route traffic through your proxy</string>
+    <string name="permissions_accessibility_title">Accessibility service</string>
+    <string name="permissions_accessibility_desc">Required to run Auto Clicker taps on screen</string>
+    <string name="permissions_allow">Allow</string>
+    <string name="permissions_granted">Granted</string>
+    <string name="permissions_allow_all">Allow all</string>
+    <string name="permissions_later">Later</string>
+    <string name="permissions_done">Done</string>
+    <string name="settings_permissions_title">App permissions</string>
+    <string name="settings_permissions_subtitle">Check or grant VPN, overlay, notification &amp; clicker permissions</string>
+</resources>

@@ -1,0 +1,1 @@
+Privacy browser with AdBlock, per-site rules, Reader Mode & one-handed UI.

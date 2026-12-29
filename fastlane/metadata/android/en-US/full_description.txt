@@ -1,0 +1,26 @@
+<b>FOSS Browser</b> is a lightweight, privacy-focused Android browser built on the Android WebView component. It combines granular per-site privacy controls, a hardened Reader & Overview mode, background media playback, and effortless one-handed navigation—without the bloat of heavy custom rendering engines.
+
+<b>🛡 Privacy & Per-Site Control</b>
+Configure a global Standard Profile with nearly 20 privacy and content rules, and save custom rule sets for individual domains. A color-coded shield icon in the toolbar shows at a glance whether your default profile, temporary tab exceptions, or permanently saved domain rules are active.
+• <b>Built-in AdBlocker:</b> Auto-updates in the background using curated hosts lists (such as HaGeZi and Steven Black) or your own custom blocklist URLs.
+• <b>Cookie & Banner Control:</b> Blocks third-party cookies, automatically rejects consent banners, and hides intrusive "Install our app" prompts.
+• <b>Anti-Tracking & Fingerprinting:</b> Strips tracking parameters (e.g., ?utm_..., ?fbclid=...) from URLs, sends Global Privacy Control (Sec-GPC: 1), suppresses X-Requested-With, enables fingerprint protection, and controls JavaScript and images per site.
+• <b>Custom User-Agents:</b> Switch between mobile and desktop views or define custom User-Agent strings for both modes.
+• <b>Clean Exit:</b> Automatically wipes history, cookies, cache, and DOM storage on exit, and optionally disables Android Autofill.
+• <b>Zero Telemetry:</b> Collects and shares no user data whatsoever.
+
+<b>📖 Distraction-Free Reader & Overview Mode</b>
+Turn cluttered websites into a calm, fast reading interface adapted to your Material theme.
+• <b>Clean Article View:</b> Extracts the main article via Mozilla Readability, removes ads and teaser blocks, displays word count, publication and update dates, author, and lead teaser, and flags paywalled articles or stripped embeds for one-tap access to the original page.
+• <b>Homepage Overview Mode:</b> Automatically converts root domains and landing pages into a distraction-free article card feed.
+• <b>Hardened & Accessible:</b> Enforces a strict Content-Security-Policy (CSP) blocking external scripts and includes WCAG 2.1 AA screen-reader landmarks and ARIA labels.
+
+<b>🎧 Background Media Playback</b>
+Keep audio streams, podcasts, and web radio playing smoothly in the background via a lightweight native media service, even when switching apps or turning off the screen.
+
+<b>🎨 One-Handed UI & Power Tools</b>
+With Material You, FOSS Browser adapts seamlessly to your Day/Night theme and Android 12+ dynamic wallpaper colors—with all controls placed at the bottom of your screen for comfortable one-handed use.
+• <b>Smart Toolbar & Gestures:</b> Auto-hides while scrolling and supports nearly 20 customizable actions via 4-way swipe gestures and long-press shortcuts.
+• <b>Bookmark Filters:</b> Organize large bookmark collections with color-coded custom labels and open them via long-press on the bookmark icon.
+• <b>Tab & Session Control:</b> Open external links silently in background tabs, restore sessions after reboot, keep the screen awake while reading, or enable the playful Cat Mode 😺.
+• <b>Local Backups:</b> Export and restore bookmarks, history, saved domain profiles, and settings offline anytime.

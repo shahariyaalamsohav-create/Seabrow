@@ -1,0 +1,26 @@
+<b>FOSS Browser</b> ist ein kompakter Android-Browser auf WebView-Basis, der konsequenten Datenschutz, individuelle Regeln pro Webseite, einen abgesicherten Lesemodus sowie komfortable Einhand-Bedienung vereint.
+
+<b>🛡 Datenschutz & Domain-Kontrolle</b>
+Erstelle ein globales Standard-Profil mit rund 20 Schutzregeln und passe einzelne Domains individuell an. Ein farbiges Schild-Symbol in der Leiste zeigt jederzeit, ob das Standard-Profil, temporäre Tab-Ausnahmen oder dauerhafte Regeln greifen.
+• <b>Werbeblocker:</b> Aktualisiert Hosts-Listen (z. B. HaGeZi, Steven Black) oder eigene Filter-URLs automatisch im Hintergrund.
+• <b>Cookie- & Banner-Schutz:</b> Sperrt Drittanbieter-Cookies, weist Einwilligungsbanner ab und entfernt störende App-Hinweise.
+• <b>Tracking- & Fingerprinting-Abwehr:</b> Bereinigt Tracking-Parameter aus Links, sendet Global Privacy Control (Sec-GPC: 1), unterdrückt X-Requested-With, schützt vor Fingerprinting und steuert JavaScript sowie Bilder pro Domain.
+• <b>Eigene User-Agents:</b> Wechsle flexibel zwischen Mobil- und Desktop-Ansicht mit eigenen Kennungen.
+• <b>Sauberes Beenden:</b> Löscht Verlauf, Cookies, Cache und Website-Daten beim Schließen und deaktiviert optional Autofill.
+• <b>Keine Datensammlung:</b> Verzichtet vollständig auf Analysen und Telemetrie.
+
+<b>📖 Ablenkungsfreier Lesemodus & Übersicht</b>
+Verwandelt unübersichtliche Artikel und Startseiten in eine ruhige Leseansicht im Material-Design deiner App.
+• <b>Artikel-Ansicht:</b> Extrahiert den Haupttext über Mozilla Readability, entfernt Werbung und Teaser-Blöcke, zeigt Wortzahl, Veröffentlichungs- sowie Aktualisierungsdatum, Autor und Vorspann und markiert Paywalls oder entfernte Einbettungen für den schnellen Wechsel zur Originalseite.
+• <b>Startseiten-Übersicht:</b> Wandelt Portalseiten automatisch in einen übersichtlichen Karten-Feed um.
+• <b>Abgesichert & Barrierefrei:</b> Blockiert externe Skripte per strenger Content-Security-Policy (CSP) und unterstützt Screenreader nach WCAG 2.1 AA.
+
+<b>🎧 Medienwiedergabe im Hintergrund</b>
+Spielt Audio-Streams, Podcasts und Webradio über einen schlanken Hintergrunddienst weiter, auch beim App-Wechsel oder ausgeschaltetem Bildschirm.
+
+<b>🎨 Einhand-Bedienung & Werkzeuge</b>
+Passt sich per Material You an das helle oder dunkle Systemdesign sowie dynamische Farben ab Android 12+ an – alle Bedienelemente liegen griffgünstig unten.
+• <b>Smarte Leiste & Gesten:</b> Blendet sich beim Scrollen aus und unterstützt knapp 20 frei belegbare Aktionen per 4-Wege-Wischgeste und langem Drücken.
+• <b>Lesezeichen-Filter:</b> Sortiert Favoriten mit farbigen Kategorien, direkt erreichbar per langem Druck auf das Lesezeichen-Symbol.
+• <b>Tabs & Sitzungen:</b> Öffnet externe Links im Hintergrund, stellt Sitzungen wieder her, hält das Display aktiv und bietet den Katzen-Modus 😺.
+• <b>Lokale Sicherung:</b> Exportiert und importiert Lesezeichen, Verlauf, Domain-Profile und Einstellungen komplett offline.

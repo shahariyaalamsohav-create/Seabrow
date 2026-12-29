@@ -1,0 +1,10 @@
+v 26 Helen Keller
+
+- New: Accessible Reader Mode (WCAG 2.1 AA) with overview cards, Table of Contents (29+ languages), strict CSP & Material theme
+- New: Background audio/media playback with notification controls
+- Fix: Outlined app bar buttons for better contrast
+- Fix: Remove X-Requested-With header (#1303)
+- Fix: Themed app icon (#1304)
+- Fix: Local websites not loading (#1302)
+- Fix: Tracking link cleanup incl. Amazon & eBay (#1309)
+- Cleanup: Removed deprecated DNT header

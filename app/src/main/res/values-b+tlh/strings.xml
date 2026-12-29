@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- General App Strings -->
+    <string name="album_title_bookmarks">De’ chIDmey</string>
+    <string name="album_title_history">qun</string>
+    <string name="album_title_tab">QorDu’mey poS</string>
+    <string name="app_cancel">qIl</string>
+    <string name="app_done">pItlh</string>
+    <string name="app_error">Qagh</string>
+    <string name="app_error_copy">ghItlh yIwIv ’ej yIlIng</string>
+    <string name="app_error_save">polta’.</string>
+    <string name="app_help">QaH</string>
+    <string name="app_intro_a">FOSS Browser Dalo’mo’ qatlho’!</string>
+    <string name="app_intro_b">DaH DaHotlhmeH Daq ’oH FOSS Browser WIKI’e’. De’ chID wa’DIch rur pollu’pu’. WIKI DaqDaq QaH De’mey DItu’laH.</string>
+    <string name="app_ok">luq</string>
+    <string name="app_permission">patvam Dalo’meH chaw’ yInob.</string>
+    <string name="app_permission_notification">De’mey chu’</string>
+    <string name="create_new">chu’</string>
+    <string name="source">Hal</string>
+    <string name="target">DoS</string>
+
+    <!-- Dialogs & Prompts -->
+    <string name="app_session">… poH DaH?</string>
+    <string name="dialog_backGround">’oQqarDaq rarwI’mey yIpoSmoH …</string>
+    <string name="dialog_content_resubmission">De’ yIngeHqa’’a’?</string>
+    <string name="dialog_content_ssl_error">Daqvam chaw’ ngoq vIvoqbe’. yItah’a’?</string>
+    <string name="dialog_extension_hint">chelghItlh (ghantoH: &quot;.jpg&quot;):</string>
+    <string name="dialog_postOnWebsite">DaqDaq yIlab</string>
+    <string name="dialog_postOnWebsiteHint">poSmeH URL. lo’qa’meH pollu’.</string>
+    <string name="dialog_sign_in_password">ngoqwI’</string>
+    <string name="dialog_sign_in_username">lo’wI’ pong</string>
+    <string name="dialog_sortDate">jaj ngoq yIlo’ ’ej yIcher</string>
+    <string name="dialog_sortDomain">Daq pong yIlo’ ’ej yIcher</string>
+    <string name="dialog_sortIcon">per yIlo’ ’ej yIcher</string>
+    <string name="dialog_sortName">pong yIlo’ ’ej yIcher</string>
+    <string name="dialog_supported">ghItlh teywI’mey neH Qap.</string>
+    <string name="dialog_title_hint">pong:</string>
+    <string name="dialog_URL_hint">URL:</string>
+
+    <!-- Main & Context Menus -->
+    <string name="main_menu_new_tab">QorDu’ chu’ (’oQqarDaq)</string>
+    <string name="main_menu_new_tabOpen">QorDu’ chu’ (tlhopDaq)</string>
+    <string name="main_omnibox_input_hint">yInej pagh URL yIghItlh</string>
+    <string name="menu_closeTab">QorDu’ yISoQmoH</string>
+    <string name="menu_dayView">jaj leghmeH</string>
+    <string name="menu_delete">yIqIl</string>
+    <string name="menu_delete_entry">De’ yIqIl</string>
+    <string name="menu_desktopView">De’wI’ tIn leghmeH</string>
+    <string name="menu_download">De’mey Suqpu’bogh yIpoSmoH</string>
+    <string name="menu_edit">yIchoH</string>
+    <string name="menu_fav">maSvam yIpol</string>
+    <string name="menu_filter">yIwIv …</string>
+    <string name="menu_nightView">ram leghmeH</string>
+    <string name="menu_openFav">maSvam yIpoSmoH</string>
+    <string name="menu_other_searchSite">DaqDaq yInej</string>
+    <string name="menu_quit">yImev</string>
+    <string name="menu_reload">yIHotlhqa’</string>
+    <string name="menu_restart">yItagha’ ’ej QorDu’mey yIHotlhqa’</string>
+    <string name="menu_save_as">yIpol rur …</string>
+    <string name="menu_save_bookmark">De’ chID rur yIpol</string>
+    <string name="menu_save_pdf">PDF rur yIpol</string>
+    <string name="menu_sc">juH jIHDaq rarwI’</string>
+    <string name="menu_shareClipboard">De’ polwI’Daq yIlIng</string>
+    <string name="menu_share_link">rarwI’ yIjab</string>
+    <string name="menu_share_altText">ghItlh cha’DIch yIjab</string>
+    <string name="menu_shareOpenWith">yIpoSmoH ’ej yIlo’ …</string>
+    <string name="menu_sort">yIcher …</string>
+
+    <!-- Toasts & Warnings -->
+    <string name="hint_blob">QorDu’vamDaq De’ DaSuqlaHbe’. QorDu’ chu’ Dalo’’a’?</string>
+    <string name="hint_database">De’mey DaH qIlmeH mIw. yItah’a’?</string>
+    <string name="toast_input_empty">vay’ yIghItlh.</string>
+    <string name="toast_quit">&quot;FOSS Browser&quot; Damev’a’?</string>
+    <string name="toast_quit_TAB">QorDu’ DaSoQmoH’a’?</string>
+    <string name="toast_restart">choHmey lo’meH Datagha’’a’?</string>
+    <string name="toast_unsecured">Daqvam HungHa’ rarwI’ (&quot;http&quot;) lo’. Hung rarwI’ (&quot;https&quot;) Dalo’’a’?</string>
+    <string name="toast_webview_forward">Daq veb HotlhlaHbe’.</string>
+
+    <!-- Settings (General & UI) -->
+    <string name="color_blue">SuD (bIQ rur)</string>
+    <string name="color_brown">Doq ’ej wovbe’</string>
+    <string name="color_green">SuD (tI rur)</string>
+    <string name="color_grey">qIj ’ej chIS</string>
+    <string name="color_lime">SuD wov</string>
+    <string name="color_orange">Doq ’ej SuD</string>
+    <string name="color_pink">Doq wov</string>
+    <string name="color_purple">Doq ’ej bIQ rur</string>
+    <string name="color_red">Doq</string>
+    <string name="color_teal">SuD ’ej bIQ rur</string>
+    <string name="color_yellow">SuD (jul rur)</string>
+    <string name="custom_searches_title">nom yInej …</string>
+    <string name="setting_filter">De’ chID wIvwI’</string>
+    <string name="setting_label">DuHmey</string>
+    <string name="setting_menu">HIDjolev</string>
+    <string name="setting_overView_onStart_title">taghDI’ yIcha’</string>
+    <string name="setting_overView_onStart">taghDI’ De’ naQ yIcha’</string>
+    <string name="setting_summary_tabsReload">FOSS Browser taghDI’, QorDu’mey poS Qav yIHotlhqa’.</string>
+    <string name="setting_summary_tabsRestore">pat FOSS Browser HoHDI’, QorDu’mey yIcherqa’.</string>
+    <string name="setting_theme">buv</string>
+    <string name="setting_theme_system">pat</string>
+    <string name="setting_title_browser">Browser DuHmey</string>
+    <string name="setting_title_confirm_exit">Browser mevmeH yItob</string>
+    <string name="setting_title_confirm_tab_close">QorDu’ SoQmeH yItob</string>
+    <string name="setting_title_dynColors">rItlhmey vIH</string>
+    <string name="setting_title_fav">maSvam</string>
+    <string name="setting_title_font">ghItlh tIn</string>
+    <string name="setting_title_screenOn">jIH chu’taHmoH</string>
+    <string name="setting_title_ui">mIw / jIH</string>
+    <string name="cat_mode_enabled">vIghro’ pat yIchu’. 😻</string>
+
+    <!-- Settings (Privacy, Security & Core Functions) -->
+    <string name="hint_DRM_Media">DRM Hung De’mey Dachu’’a’?</string>
+    <string name="privacy_redirect_title">He choHmey</string>
+    <string name="privacy_redirect_use">He choHmey yIlo’</string>
+    <string name="setting_title_adblock">AdBlock (QIn botwI’)</string>
+    <string name="setting_title_camera">mIllogh qonwI’ yIchaw’</string>
+    <string name="setting_title_cookie">Su’ghar qutmey</string>
+    <string name="setting_title_cookie_thirdParty">nov Su’ghar qutmey</string>
+    <string name="setting_title_deny_cookie_banners">Su’ghar qut QIn botwI’</string>
+    <string name="setting_title_dom">DOM polwI’</string>
+    <string name="setting_title_fingerPrint">nItlh ghItlh Hung</string>
+    <string name="setting_title_images">mIlloghmey</string>
+    <string name="setting_title_javascript">JavaScript</string>
+    <string name="setting_title_javascript_popUp">QInmey nargh</string>
+    <string name="setting_title_location">Daq</string>
+    <string name="setting_title_microphone">wab qonwI’ yIchaw’</string>
+    <string name="setting_title_save_data">’De’ yIpol’ yItlhob</string>
+    <string name="setting_title_searchEngine">nejwI’ pat lIj</string>
+    <string name="setting_title_search_engine">nejwI’ pat</string>
+    <string name="setting_title_userAgent_desktop">De’wI’ tIn lo’wI’ per</string>
+    <string name="setting_title_userAgent_mobile">De’wI’ mach lo’wI’ per</string>
+    <string name="webview_data">latlh webview De’mey</string>
+
+    <!-- Settings Profiles -->
+    <string name="setting_title_profiles_dataUsage">De’ lo’law’</string>
+    <string name="setting_title_profiles_privacy">pegh</string>
+    <string name="setting_title_profiles_standard">motlh</string>
+    <string name="setting_title_profiles_standard_always">Daqmey chu’ QorDu’mey chu’ je vaD motlh nab yIlo’.</string>
+
+    <!-- Gestures & Long Press -->
+    <string name="setting_gestures">ghop vIHmey</string>
+    <string name="setting_gesture_01">pagh</string>
+    <string name="setting_gesture_02">qunDaq tlhopDaq yIghoS</string>
+    <string name="setting_gesture_03">qunDaq ’oQqarDaq yIghoS</string>
+    <string name="setting_gesture_04">yorDaq yIghoS</string>
+    <string name="setting_gesture_05">bIngDaq yIghoS</string>
+    <string name="setting_gesture_06">poS QorDu’Daq yIghoS</string>
+    <string name="setting_gesture_07">nIH QorDu’Daq yIghoS</string>
+    <string name="setting_gesture_08">De’ naQ yIcha’</string>
+    <string name="setting_gesture_09">QorDu’ chu’ yIpoSmoH</string>
+    <string name="setting_gesture_10">QorDu’ yISoQmoH</string>
+    <string name="setting_gesture_11">nom choHwI’ yIcha’</string>
+    <string name="setting_gesture_12">De’ QIn</string>
+    <string name="setting_gesture_down">bIngDaq yI’uch ’ej yIghoS</string>
+    <string name="setting_gesture_left">poSDaq yI’uch ’ej yIghoS</string>
+    <string name="setting_gesture_right">nIHDaq yI’uch ’ej yIghoS</string>
+    <string name="setting_gesture_up">yorDaq yI’uch ’ej yIghoS</string>
+    <string name="setting_title_longPress">tIQ yI’uy</string>
+
+    <!-- Backup & Clear Settings -->
+    <string name="app_always">reH</string>
+    <string name="app_never">not</string>
+    <string name="app_restart">taghqa’DI’</string>
+    <string name="clear_title_cache">qawHaq’ mach yIqIl</string>
+    <string name="clear_title_quit">mevDI’ yIqIl</string>
+    <string name="pref_backup_all_summary">De’mey naQ polmeH mIw (ZIP teywI’)</string>
+    <string name="pref_backup_all_title">Hoch yIpol</string>
+    <string name="pref_backup_db_summary">Browser De’ qawHaq’mey neH pol (ZIP teywI’)</string>
+    <string name="pref_backup_db_title">De’ qawHaq’ yIpol</string>
+    <string name="pref_export_bookmarks_summary">HTML teywI’ rur De’ chIDmeylIj ngeH</string>
+    <string name="pref_export_bookmarks_title">De’ chIDmey yIngeH</string>
+    <string name="pref_import_bookmarks_summary">HTML teywI’ vo’ De’ chIDmey Suq</string>
+    <string name="pref_import_bookmarks_title">De’ chIDmey yISuq</string>
+    <string name="pref_restore_all_summary">De’mey polpu’bogh vo’ Hoch yIcherqa’</string>
+    <string name="pref_restore_all_title">Hoch yIcherqa’</string>
+    <string name="pref_restore_db_summary">De’mey polpu’bogh vo’ De’ qawHaq’mey neH yIcherqa’</string>
+    <string name="pref_restore_db_title">De’ qawHaq’ yIcherqa’</string>
+    <string name="setting_title_data">De’ pol</string>
+    <string name="setting_title_savedWebSites">Daqmey polpu’bogh</string>
+    <string name="settings_data_all">Hoch De’mey</string>
+    <string name="title_appDatabase">De’ qawHaq’</string>
+
+    <string name="adblock_list_standard">motlh (HaGeZi Light – chup)</string>
+    <string name="adblock_list_strict">tlhaQ (HaGeZi Pro – Hung tInqu’)</string>
+    <string name="adblock_list_classic">tIQ (StevenBlack Unified)</string>
+    <string name="adblock_list_custom">URL lIj…</string>
+
+    <string name="permission_camera">mIllogh qonwI’</string>
+    <string name="permission_mic">wab qonwI’</string>
+    <string name="permission_disabled">nabvamDaq Qapbe’.</string>
+    <string name="tracking">tlha’wI’ De’mey yIqIl</string>
+
+    <string name="setting_title_profiles_permissions">Daq chaw’mey</string>
+    <string name="setting_title_profiles_storage">Su’ghar qutmey &amp; Daq De’</string>
+    <string name="setting_title_profiles_content">De’ &amp; cha’meH mIw</string>
+
+    <string name="setting_reader">laDmeH pat</string>
+    <string name="setting_reader_error">pagh ghItlh tu’lu’.</string>
+    <string name="notification_player">yI’uch ’ej yIghoS, mevmeH</string>
+    <string name="settings_player">’oQqarDaq wab chu’</string>
+    <string name="klingon_mode_enabled">"tlhIngan Hol yIchu'. 🖖 "</string>
+
+    <string name="reader_paywall_content">Huch poQ — nav motlh yIpoSmoH</string>
+    <string name="reader_meta_words">mu’mey:</string>
+    <string name="reader_meta_published">lablu’pu’:</string>
+    <string name="reader_meta_updated">choHlu’pu’:</string>
+    <string name="reader_meta_author">ghItlhwI’:</string>
+
+    <string name="reader_original_site">nav motlh</string>
+    <string name="reader_embedded_content">De’ So’lu’pu’bogh — nav motlh yIpoSmoH</string>
+
+
+
+</resources>
