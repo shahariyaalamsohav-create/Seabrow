@@ -260,6 +260,21 @@ object BrowserRuntimeBridge {
         return true
     }
 
+    @JvmStatic
+    fun reloadActiveWebViewWithFreshHeaders(): Boolean {
+        val wv = activeWebViewRef?.get() ?: return false
+        mainHandler.post {
+            runCatching {
+                if (wv is de.baumann.browser.view.NinjaWebView) {
+                    wv.reloadWithFreshHeaders()
+                } else {
+                    wv.reload()
+                }
+            }
+        }
+        return true
+    }
+
     fun normalizeUrl(input: String): String {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return ""

@@ -65,6 +65,36 @@ object UserscriptManager {
     private val _scripts = MutableStateFlow<List<Userscript>>(emptyList())
     val scripts: StateFlow<List<Userscript>> = _scripts.asStateFlow()
 
+    data class UserscriptLogEntry(
+        val timeMs: Long,
+        val level: String, // "INFO", "XHR", "OK", "ERR"
+        val source: String,
+        val message: String,
+    )
+
+    private const val MAX_LOG_ENTRIES = 60
+    private val logLock = Any()
+    private val _logs = MutableStateFlow<List<UserscriptLogEntry>>(emptyList())
+    val logs: StateFlow<List<UserscriptLogEntry>> = _logs.asStateFlow()
+
+    @JvmStatic
+    fun appendLog(level: String, source: String, message: String) {
+        val cleanMsg = message.take(320)
+        synchronized(logLock) {
+            val updated = buildList {
+                add(UserscriptLogEntry(System.currentTimeMillis(), level, source.take(40), cleanMsg))
+                addAll(_logs.value)
+            }.take(MAX_LOG_ENTRIES)
+            _logs.value = updated
+        }
+    }
+
+    fun clearLogs() {
+        synchronized(logLock) {
+            _logs.value = emptyList()
+        }
+    }
+
     @Volatile
     private var loaded = false
 
@@ -386,10 +416,12 @@ object UserscriptManager {
                     webView.evaluateJavascript(wrapped) { result ->
                         if (result != null && result.contains("__SRA_ERR__")) {
                             Log.e(TAG, "Userscript '${script.name}' error: $result")
+                            appendLog("ERR", script.name, result.trim('"'))
                         }
                     }
                 }.onFailure { e ->
                     Log.w(TAG, "Failed to inject '${script.name}': ${e.message}")
+                    appendLog("ERR", script.name, "Inject failed: ${e.message}")
                 }
             }
         }
@@ -470,23 +502,37 @@ object UserscriptManager {
             """.trimIndent()
         }
 
-        val runnerExpr = if (script.runAt == "document-idle" && !forceRun) {
-            """
-            if (document.readyState === 'complete') {
-              __sraExec();
-            } else {
-              var __sraIdleDone = false;
-              var __sraRunIdle = function() {
-                if (__sraIdleDone) return;
-                __sraIdleDone = true;
-                __sraExec();
-              };
-              window.addEventListener('load', __sraRunIdle, { once: true });
-              setTimeout(__sraRunIdle, 1200);
-            }
+        val runnerExpr = when {
+            forceRun -> "__sraExec();"
+            script.runAt == "document-idle" -> """
+                if (document.readyState === 'complete') {
+                  __sraExec();
+                } else {
+                  var __sraIdleDone = false;
+                  var __sraRunIdle = function() {
+                    if (__sraIdleDone) return;
+                    __sraIdleDone = true;
+                    __sraExec();
+                  };
+                  window.addEventListener('load', __sraRunIdle, { once: true });
+                  setTimeout(__sraRunIdle, 1500);
+                }
             """.trimIndent()
-        } else {
-            "__sraExec();"
+            script.runAt == "document-end" -> """
+                if (document.readyState === 'loading') {
+                  var __sraEndDone = false;
+                  var __sraRunEnd = function() {
+                    if (__sraEndDone) return;
+                    __sraEndDone = true;
+                    __sraExec();
+                  };
+                  document.addEventListener('DOMContentLoaded', __sraRunEnd, { once: true });
+                  setTimeout(__sraRunEnd, 1500);
+                } else {
+                  __sraExec();
+                }
+            """.trimIndent()
+            else -> "__sraExec();"
         }
 
         // Trailing newline guarantees a `//` comment at the end of user code never comments out closing braces.
@@ -647,18 +693,47 @@ object UserscriptManager {
                   var reqId = 'xhr_' + (window.__sraGmXhrSeq++);
                   var aborted = false;
                   var bodyData = null;
+                  var inferredContentType = null;
                   if (details.data !== undefined && details.data !== null) {
-                    bodyData = (typeof details.data === 'object') ? JSON.stringify(details.data) : String(details.data);
+                    if (typeof URLSearchParams !== 'undefined' && details.data instanceof URLSearchParams) {
+                      bodyData = details.data.toString();
+                      inferredContentType = 'application/x-www-form-urlencoded; charset=UTF-8';
+                    } else if (typeof FormData !== 'undefined' && details.data instanceof FormData) {
+                      var __sraParts = [];
+                      details.data.forEach(function(v, k) {
+                        __sraParts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
+                      });
+                      bodyData = __sraParts.join('&');
+                      inferredContentType = 'application/x-www-form-urlencoded; charset=UTF-8';
+                    } else if (typeof details.data === 'object') {
+                      bodyData = JSON.stringify(details.data);
+                      inferredContentType = 'application/json; charset=utf-8';
+                    } else {
+                      bodyData = String(details.data);
+                    }
+                  }
+                  var reqHeaders = Object.assign({}, details.headers || {});
+                  var hasCt = false;
+                  Object.keys(reqHeaders).forEach(function(hk) {
+                    if (hk.toLowerCase() === 'content-type') hasCt = true;
+                  });
+                  if (!hasCt && inferredContentType) {
+                    reqHeaders['Content-Type'] = inferredContentType;
                   }
                   window.__sraGmCbs[reqId] = function(eventType, resp) {
                     if (aborted) return;
                     if (!resp) resp = { status: 0, statusText: 'Empty response', responseText: '' };
                     resp.readyState = 4;
                     resp.context = details.context;
+                    resp.finalUrl = resp.finalUrl || String(details.url);
+                    resp.responseHeaders = resp.responseHeaders || '';
                     if (resp.responseType === 'json' && typeof resp.responseText === 'string') {
-                      try { resp.response = JSON.parse(resp.responseText); } catch (_) { resp.response = null; }
+                      try { resp.response = JSON.parse(resp.responseText); resp.responseJSON = resp.response; } catch (_) { resp.response = null; resp.responseJSON = null; }
                     } else {
                       resp.response = resp.responseText;
+                      if (typeof resp.responseText === 'string' && (resp.responseText.trim().charAt(0) === '{' || resp.responseText.trim().charAt(0) === '[')) {
+                        try { resp.responseJSON = JSON.parse(resp.responseText); } catch (_) {}
+                      }
                     }
                     if (eventType === 'load' && typeof details.onload === 'function') {
                       try { details.onload(resp); } catch (e) { console.error('[GM_xhr onload error]', e); }
@@ -676,21 +751,24 @@ object UserscriptManager {
                     delete window.__sraGmCbs[reqId];
                   };
                   try {
-                    if (window.AUBrowserGM && window.AUBrowserGM.xhr) {
+                    var __sraIsTop = true;
+                    try { __sraIsTop = (window.top === window.self); } catch (_) { __sraIsTop = false; }
+                    if (__sraIsTop && window.AUBrowserGM && window.AUBrowserGM.xhr) {
                       var payload = JSON.stringify({
                         url: String(details.url),
                         method: String(details.method || 'GET').toUpperCase(),
-                        headers: details.headers || {},
+                        headers: reqHeaders,
                         data: bodyData,
                         timeout: Number(details.timeout || 20000),
-                        responseType: String(details.responseType || 'text')
+                        responseType: String(details.responseType || 'text'),
+                        scriptName: $safeName
                       });
                       window.AUBrowserGM.xhr(reqId, payload);
                     } else {
                       var m = String(details.method || 'GET').toUpperCase();
                       fetch(details.url, {
                         method: m,
-                        headers: details.headers || {},
+                        headers: reqHeaders,
                         body: (m !== 'GET' && m !== 'HEAD') ? bodyData : undefined
                       }).then(function(r) {
                         return r.text().then(function(txt) {
@@ -718,7 +796,15 @@ object UserscriptManager {
                   return { abort: function() { aborted = true; delete window.__sraGmCbs[reqId]; } };
                 };
                 var GM_log = function() {
-                  try { console.log.apply(console, ['[Userscript:' + $safeName + ']'].concat([].slice.call(arguments))); } catch (_) {}
+                  try {
+                    var __sraParts = [].slice.call(arguments).map(function(a) {
+                      try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (_) { return String(a); }
+                    });
+                    console.log('[Userscript:' + $safeName + '] ' + __sraParts.join(' '));
+                    if (window.AUBrowserGM && window.AUBrowserGM.log) {
+                      window.AUBrowserGM.log($safeName, 'INFO', __sraParts.join(' '));
+                    }
+                  } catch (_) {}
                 };
                 var GM = {
                   info: GM_info,
@@ -759,15 +845,28 @@ object UserscriptManager {
 
                 var __sraExec = function() {
                   try {
+                    if (window.AUBrowserGM && window.AUBrowserGM.log) {
+                      var __sraIsTopLog = true;
+                      try { __sraIsTopLog = (window.top === window.self); } catch (_) { __sraIsTopLog = false; }
+                      if (__sraIsTopLog) {
+                        window.AUBrowserGM.log($safeName, 'INFO', 'Run (' + $safeRunAt + ') ' + String(location.href || '').slice(0, 120));
+                      }
+                    }
                     $userCode
                   } catch (__sraInnerErr) {
                     console.error('[Userscript Error: ' + $safeName + ']', __sraInnerErr);
+                    if (window.AUBrowserGM && window.AUBrowserGM.log) {
+                      window.AUBrowserGM.log($safeName, 'ERR', String(__sraInnerErr));
+                    }
                     return '__SRA_ERR__:' + String(__sraInnerErr);
                   }
                 };
                 $runnerExpr
               } catch (__sraErr) {
                 console.error('[Userscript Error: ' + $safeName + ']', __sraErr);
+                if (window.AUBrowserGM && window.AUBrowserGM.log) {
+                  window.AUBrowserGM.log($safeName, 'ERR', String(__sraErr));
+                }
                 return '__SRA_ERR__:' + String(__sraErr);
               }
             })();
@@ -841,12 +940,19 @@ object UserscriptManager {
         }
 
         @JavascriptInterface
+        fun log(scriptName: String, level: String, message: String) {
+            appendLog(level.uppercase(), scriptName.ifBlank { "Script" }, message)
+        }
+
+        @JavascriptInterface
         fun xhr(reqId: String, payloadJson: String) {
             xhrExecutor.execute {
                 val respObj = JSONObject()
                 var eventType = "error"
+                var scriptSource = "GM_xhr"
                 try {
                     val payload = JSONObject(payloadJson)
+                    scriptSource = payload.optString("scriptName", "GM_xhr").ifBlank { "GM_xhr" }
                     val targetUrl = payload.optString("url", "").trim()
                     if (!targetUrl.startsWith("http://", ignoreCase = true) &&
                         !targetUrl.startsWith("https://", ignoreCase = true)
@@ -854,17 +960,20 @@ object UserscriptManager {
                         respObj.put("status", 0)
                         respObj.put("statusText", "Unsupported URL scheme")
                         respObj.put("responseText", "")
+                        appendLog("ERR", scriptSource, "Blocked URL: $targetUrl")
                     } else {
                         val method = payload.optString("method", "GET").uppercase()
                         val data = if (payload.isNull("data")) null else payload.optString("data")
                         val responseType = payload.optString("responseType", "text")
                         val timeoutMs = payload.optLong("timeout", 20000L).coerceIn(1000L, 60000L)
 
+                        val isFirebaseUrl = targetUrl.contains("firebaseio.com", ignoreCase = true) ||
+                            targetUrl.contains("firebasedatabase.app", ignoreCase = true)
                         val trimmedData = data?.trim().orEmpty()
-                        var contentType = if (trimmedData.startsWith("{") || trimmedData.startsWith("[")) {
-                            "application/json; charset=utf-8"
-                        } else {
-                            "text/plain; charset=utf-8"
+                        var contentType = when {
+                            isFirebaseUrl -> "application/json; charset=utf-8"
+                            trimmedData.startsWith("{") || trimmedData.startsWith("[") -> "application/json; charset=utf-8"
+                            else -> "text/plain; charset=utf-8"
                         }
                         val headersJson = payload.optJSONObject("headers")
                         val requestBuilder = Request.Builder().url(targetUrl)
@@ -873,7 +982,11 @@ object UserscriptManager {
                             while (keys.hasNext()) {
                                 val k = keys.next()
                                 val v = headersJson.optString(k, "")
-                                if (k.equals("Content-Type", ignoreCase = true) && v.isNotBlank()) {
+                                val lower = k.lowercase()
+                                if (lower == "content-length" || lower == "host") {
+                                    continue
+                                }
+                                if (lower == "content-type" && v.isNotBlank()) {
                                     contentType = v
                                 }
                                 if (v.isNotEmpty()) {
@@ -902,13 +1015,18 @@ object UserscriptManager {
                             for ((name, value) in response.headers) {
                                 respHeaders.append(name).append(": ").append(value).append("\r\n")
                             }
+                            val bodyStr = response.body?.string().orEmpty()
                             respObj.put("status", response.code)
                             respObj.put("statusText", response.message)
-                            respObj.put("responseText", response.body?.string().orEmpty())
+                            respObj.put("responseText", bodyStr)
                             respObj.put("responseHeaders", respHeaders.toString())
                             respObj.put("responseType", responseType)
                             respObj.put("finalUrl", response.request.url.toString())
                             eventType = "load"
+                            val logLevel = if (response.code in 200..299) "OK" else "ERR"
+                            val shortUrl = if (targetUrl.length > 75) targetUrl.take(75) + "…" else targetUrl
+                            val snippet = if (response.code in 200..299) "" else " (${bodyStr.take(80)})"
+                            appendLog(logLevel, scriptSource, "$method $shortUrl -> HTTP ${response.code}$snippet")
                             Log.d(TAG, "GM_xhr $method $targetUrl -> HTTP ${response.code}")
                         }
                     }
@@ -917,12 +1035,14 @@ object UserscriptManager {
                     respObj.put("status", 0)
                     respObj.put("statusText", e.message ?: "Timeout")
                     respObj.put("responseText", "")
+                    appendLog("ERR", scriptSource, "GM_xhr timeout: ${e.message}")
                     Log.w(TAG, "GM_xhr timeout: ${e.message}")
                 } catch (e: Exception) {
                     eventType = "error"
                     respObj.put("status", 0)
                     respObj.put("statusText", e.message ?: "Request failed")
                     respObj.put("responseText", "")
+                    appendLog("ERR", scriptSource, "GM_xhr error: ${e.message}")
                     Log.w(TAG, "GM_xhr error: ${e.message}")
                 }
 

@@ -102,12 +102,14 @@ object WebsiteLanguageManager {
     @JvmStatic
     fun setSelectedLanguage(context: Context, code: String) {
         val resolved = if (LANGUAGES.any { it.code == code }) code else CODE_SYSTEM
+        // Use commit() so the immediate WebView reload reads the newly selected language with no race.
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_SELECTED_CODE, resolved)
-            .apply()
+            .commit()
         _selectedCode.value = resolved
-        BrowserRuntimeBridge.reloadActiveWebView()
+        refreshAllTrackedWebViews()
+        BrowserRuntimeBridge.reloadActiveWebViewWithFreshHeaders()
     }
 
     /**
@@ -120,9 +122,23 @@ object WebsiteLanguageManager {
     }
 
     private val languageHandlers = java.util.WeakHashMap<android.webkit.WebView, androidx.webkit.ScriptHandler>()
+    private val trackedWebViews = java.util.WeakHashMap<android.webkit.WebView, Boolean>()
+
+    private fun refreshAllTrackedWebViews() {
+        val views = synchronized(languageHandlers) { trackedWebViews.keys.toList() }
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        mainHandler.post {
+            views.forEach { wv ->
+                runCatching { syncDocumentStartScript(wv) }
+            }
+        }
+    }
 
     @JvmStatic
     fun syncDocumentStartScript(webView: android.webkit.WebView) {
+        synchronized(languageHandlers) {
+            trackedWebViews[webView] = true
+        }
         if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
             return
         }

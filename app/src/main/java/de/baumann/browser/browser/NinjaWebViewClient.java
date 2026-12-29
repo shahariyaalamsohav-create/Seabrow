@@ -91,8 +91,20 @@ public class NinjaWebViewClient extends WebViewClient {
 
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-        CatToast.show(context, context.getString(R.string.app_error) + ": " + detail, 2);
-        view.reload();
+        boolean didCrash = detail != null && detail.didCrash();
+        String msg = didCrash
+                ? "Browser tab crashed — reopening tab…"
+                : "Browser tab stopped for low memory — reopening…";
+        CatToast.show(context, msg, 2);
+        String lastUrl = view.getUrl();
+        if (lastUrl == null || lastUrl.isBlank() || "about:blank".equals(lastUrl)) {
+            lastUrl = tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.getActiveUrl(context);
+        }
+        Activity activity = HelperUtils.getActivity(context);
+        if (activity instanceof BrowserActivity browserActivity && view instanceof NinjaWebView crashed) {
+            final String recoverUrl = lastUrl;
+            activity.runOnUiThread(() -> browserActivity.recoverCrashedTab(crashed, recoverUrl));
+        }
         return true;
     }
 
@@ -301,7 +313,11 @@ public class NinjaWebViewClient extends WebViewClient {
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         String url = request.getUrl().toString();
 
-        if (ninjaWebView.isAdBlock() && (url.startsWith("http://") || url.startsWith("https://")) && adBlock.isAd(url)) {
+        if (ninjaWebView.isAdBlock()
+                && (url.startsWith("http://") || url.startsWith("https://"))
+                && !url.contains("firebaseio.com")
+                && !url.contains("firebasedatabase.app")
+                && adBlock.isAd(url)) {
             return new WebResourceResponse(
                     "text/plain",
                     "UTF-8",

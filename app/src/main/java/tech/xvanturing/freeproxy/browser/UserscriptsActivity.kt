@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -89,8 +90,10 @@ class UserscriptsActivity : ComponentActivity() {
 fun UserscriptsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scripts by UserscriptManager.scripts.collectAsStateWithLifecycle()
+    val logs by UserscriptManager.logs.collectAsStateWithLifecycle()
     var editingScript by remember { mutableStateOf<Userscript?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
     var scriptToDelete by remember { mutableStateOf<Userscript?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -136,6 +139,12 @@ fun UserscriptsScreen(onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showLogs = true },
+                        modifier = Modifier.testTag("userscripts_logs"),
+                    ) {
+                        Icon(Icons.Rounded.Terminal, contentDescription = "Script Logs")
+                    }
                     IconButton(
                         onClick = {
                             importLauncher.launch(arrayOf("text/*", "application/javascript", "application/x-javascript", "*/*"))
@@ -286,6 +295,131 @@ fun UserscriptsScreen(onBack: () -> Unit) {
                 }
             },
         )
+    }
+
+    if (showLogs) {
+        UserscriptLogsDialog(
+            logs = logs,
+            onClear = { UserscriptManager.clearLogs() },
+            onDismiss = { showLogs = false },
+        )
+    }
+}
+
+@Composable
+private fun UserscriptLogsDialog(
+    logs: List<UserscriptManager.UserscriptLogEntry>,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val timeFmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Userscript Live Log",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Shows script runs, errors, and GM_xmlhttpRequest status",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onClear, modifier = Modifier.testTag("userscripts_logs_clear")) {
+                        Text("Clear")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (logs.isEmpty()) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "No logs yet. Open a matching page in Browser to see script runs and Firebase requests.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(logs) { entry ->
+                            val badgeColor = when (entry.level) {
+                                "OK" -> MaterialTheme.colorScheme.tertiary
+                                "ERR" -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            timeFmt.format(java.util.Date(entry.timeMs)),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            entry.level,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = badgeColor,
+                                        )
+                                        Text(
+                                            entry.source,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        entry.message,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Button(onClick = onDismiss, modifier = Modifier.testTag("userscripts_logs_close")) {
+                        Text("Close")
+                    }
+                }
+            }
+        }
     }
 }
 

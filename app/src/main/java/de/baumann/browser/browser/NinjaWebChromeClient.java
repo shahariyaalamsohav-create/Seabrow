@@ -118,10 +118,16 @@ public class NinjaWebChromeClient extends WebChromeClient {
 
     @Override
     public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
-        if (consoleMessage != null && consoleMessage.message() != null
-                && consoleMessage.message().contains("NotAllowedError: Write permission denied.")) {
-            CatToast.show(ninjaWebView.getContext(), R.string.app_error_copy, 2);
-            return true;
+        if (consoleMessage != null && consoleMessage.message() != null) {
+            String msg = consoleMessage.message();
+            if (msg.contains("NotAllowedError: Write permission denied.")) {
+                CatToast.show(ninjaWebView.getContext(), R.string.app_error_copy, 2);
+                return true;
+            }
+            if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR
+                    && (msg.contains("Userscript") || msg.contains("firebase") || msg.contains("Content Security Policy"))) {
+                tech.xvanturing.freeproxy.browser.UserscriptManager.appendLog("ERR", "Console", msg);
+            }
         }
         return false;
     }

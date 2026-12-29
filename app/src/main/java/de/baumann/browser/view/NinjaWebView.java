@@ -389,6 +389,32 @@ public class NinjaWebView extends WebView implements AlbumController {
         super.reload();
     }
 
+    public synchronized void reloadWithFreshHeaders() {
+        this.setReaderMode();
+        String currentUrl = this.getUrl();
+        if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
+            this.initPreferences(currentUrl);
+            return;
+        }
+
+        if (profileList != null) {
+            profile = sp.getString("profile", "profileStandard");
+            if (profileList.isWhite(currentUrl)) {
+                profile = HelperUtils.domain(currentUrl);
+            }
+        }
+
+        this.initPreferences(currentUrl);
+        if (currentUrl.startsWith("http://") || currentUrl.startsWith("https://")) {
+            HashMap<String, String> headers = getRequestHeaders();
+            headers.put("Cache-Control", "no-cache");
+            headers.put("Pragma", "no-cache");
+            super.loadUrl(currentUrl, headers);
+        } else {
+            super.reload();
+        }
+    }
+
     @Override
     public synchronized void goBack() {
         prepareHistoryNavigation(-1);

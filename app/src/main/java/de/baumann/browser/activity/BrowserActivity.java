@@ -2964,6 +2964,30 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         setWebView(title, url, foreground);
     }
 
+    public synchronized void recoverCrashedTab(final NinjaWebView crashed, final String fallbackUrl) {
+        if (crashed == null || isFinishing() || isDestroyed()) return;
+        final boolean wasForeground = (crashed == currentAlbumController) || crashed.isForeground();
+        final String targetUrl = (fallbackUrl != null && !fallbackUrl.isBlank() && !"about:blank".equals(fallbackUrl))
+                ? fallbackUrl
+                : tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.getActiveUrl(this);
+        final String targetTitle = (crashed.getAlbumTitle() != null && !crashed.getAlbumTitle().isEmpty())
+                ? crashed.getAlbumTitle()
+                : HelperUtils.domain(targetUrl);
+
+        final int index = BrowserContainer.indexOf(crashed);
+        if (index != -1) {
+            BrowserContainer.remove(crashed);
+            if (adapterTabRecycling != null) {
+                adapterTabRecycling.notifyItemRemoved(index);
+            }
+        }
+        try {
+            crashed.destroy();
+        } catch (Exception ignored) {
+        }
+        addAlbum(targetTitle, targetUrl, wasForeground);
+    }
+
     private void triggerRebirth(final Context context) {
         final Snackbar snackbar = Snackbar.make(ninjaWebView, R.string.toast_restart, Snackbar.LENGTH_SHORT);
         HelperUtils.makeSnackbarRound(snackbar);
