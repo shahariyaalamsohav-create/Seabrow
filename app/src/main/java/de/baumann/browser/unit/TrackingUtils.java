@@ -350,6 +350,91 @@ public class TrackingUtils {
         }
     }
 
+    public static class ChromeObjectCompat {
+
+        private static final WeakHashMap<WebView, ScriptHandler> ACTIVE_HANDLERS = new WeakHashMap<>();
+
+        private static final String CHROME_COMPAT_JS = """
+            (function() {
+                try {
+                    if (window.__sraChromeCompatApplied) return;
+                    window.__sraChromeCompatApplied = true;
+                    if (!/Chrome\\//.test(navigator.userAgent || '')) return;
+                    if (typeof window.chrome === 'undefined') {
+                        var nowSec = function() { return Date.now() / 1000; };
+                        var nowMs = function() { return Date.now(); };
+                        var chromeObj = {
+                            app: {
+                                isInstalled: false,
+                                InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
+                                RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
+                                getDetails: function() { return null; },
+                                getIsInstalled: function() { return false; },
+                                installState: function() { return 'not_installed'; },
+                                runningState: function() { return 'cannot_run'; }
+                            },
+                            csi: function() {
+                                var start = (window.performance && performance.timeOrigin) ? performance.timeOrigin : nowMs();
+                                return {
+                                    onloadT: Math.round(nowMs()),
+                                    pageT: Math.max(0, nowMs() - start),
+                                    startE: Math.round(start),
+                                    tran: 15
+                                };
+                            },
+                            loadTimes: function() {
+                                var t = (window.performance && performance.timeOrigin) ? performance.timeOrigin / 1000 : nowSec();
+                                return {
+                                    commitLoadTime: t,
+                                    connectionInfo: 'h2',
+                                    finishDocumentLoadTime: t,
+                                    finishLoadTime: t,
+                                    firstPaintAfterLoadTime: 0,
+                                    firstPaintTime: t,
+                                    navigationType: 'Other',
+                                    npnNegotiatedProtocol: 'h2',
+                                    requestTime: t,
+                                    startLoadTime: t,
+                                    wasAlternateProtocolAvailable: false,
+                                    wasFetchedViaSpdy: true,
+                                    wasNpnNegotiated: true
+                                };
+                            }
+                        };
+                        Object.defineProperty(window, 'chrome', {
+                            value: chromeObj,
+                            writable: true,
+                            enumerable: true,
+                            configurable: true
+                        });
+                    }
+                    if (navigator.webdriver === true) {
+                        Object.defineProperty(navigator, 'webdriver', {
+                            get: function() { return false; },
+                            configurable: true
+                        });
+                    }
+                } catch (e) {}
+            })();
+        """;
+
+        public static void setup(@NonNull WebView view) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                return;
+            }
+            if (!ACTIVE_HANDLERS.containsKey(view)) {
+                ScriptHandler handler = WebViewCompat.addDocumentStartJavaScript(view, CHROME_COMPAT_JS, Set.of("*"));
+                ACTIVE_HANDLERS.put(view, handler);
+            }
+        }
+
+        public static void injectFallback(@NonNull WebView view) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                view.evaluateJavascript(CHROME_COMPAT_JS, null);
+            }
+        }
+    }
+
     public static class DrmWorkaround {
 
         private static final String DRM_BLOCK_JS = """

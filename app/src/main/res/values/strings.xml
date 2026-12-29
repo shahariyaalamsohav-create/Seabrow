@@ -737,5 +737,6 @@
     <string name="permissions_done">Done</string>
     <string name="settings_permissions_title">App permissions</string>
     <string name="settings_permissions_subtitle">Check or grant VPN, overlay, notification &amp; clicker permissions</string>
+    <string name="menu_clear_data">Clear data</string>
 
 </resources>

@@ -672,6 +672,40 @@ object UserscriptManager {
                     }
                   } catch (_) {}
                 };
+                var GM_getCookies = function(targetUrl) {
+                  try {
+                    if (window.AUBrowserGM && window.AUBrowserGM.getCookies) {
+                      var rawJson = window.AUBrowserGM.getCookies(String(targetUrl || location.href || ''));
+                      return JSON.parse(rawJson || '{}');
+                    }
+                  } catch (_) {}
+                  return { ok: false, cookie: document.cookie || '', count: 0, cookies: [] };
+                };
+                var GM_copyCookies = function(targetUrl) {
+                  try {
+                    if (window.AUBrowserGM && window.AUBrowserGM.copyCookies) {
+                      var rawJson = window.AUBrowserGM.copyCookies(String(targetUrl || location.href || ''));
+                      return JSON.parse(rawJson || '{}');
+                    }
+                    var fallback = String(document.cookie || '');
+                    if (fallback) GM_setClipboard(fallback);
+                    return { ok: !!fallback, cookie: fallback, count: fallback ? fallback.split(';').length : 0, cookies: [] };
+                  } catch (_) {}
+                  return { ok: false, cookie: '', count: 0, cookies: [] };
+                };
+                var GM_cookie = {
+                  list: function(details, callback) {
+                    var res = GM_getCookies((details && details.url) ? details.url : location.href);
+                    var list = (res && Array.isArray(res.cookies)) ? res.cookies : [];
+                    if (details && details.name) {
+                      list = list.filter(function(c) { return c.name === details.name; });
+                    }
+                    if (typeof callback === 'function') {
+                      try { callback(list, res && res.ok ? null : 'Failed to read cookies'); } catch (_) {}
+                    }
+                    return Promise.resolve(list);
+                  }
+                };
                 var GM_notification = function(arg1, title, image, onClick) {
                   try {
                     var msg = (typeof arg1 === 'object' && arg1 !== null) ? (arg1.text || arg1.title || '') : String(arg1 || '');
@@ -814,6 +848,9 @@ object UserscriptManager {
                   listValues: function() { return Promise.resolve(GM_listValues()); },
                   addStyle: function(c) { return Promise.resolve(GM_addStyle(c)); },
                   setClipboard: function(t) { GM_setClipboard(t); return Promise.resolve(); },
+                  getCookies: function(u) { return Promise.resolve(GM_getCookies(u)); },
+                  copyCookies: function(u) { return Promise.resolve(GM_copyCookies(u)); },
+                  cookie: GM_cookie,
                   notification: function(a, b, c, d) { GM_notification(a, b, c, d); return Promise.resolve(); },
                   openInTab: function(u) { return GM_openInTab(u); },
                   registerMenuCommand: function(n, f) { return GM_registerMenuCommand(n, f); },
@@ -926,6 +963,78 @@ object UserscriptManager {
                     cm.setPrimaryClip(ClipData.newPlainText("Userscript", text))
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun getCookies(targetUrl: String?): String {
+            val resolvedUrl = targetUrl?.trim()?.takeIf { it.isNotEmpty() }
+                ?: BrowserRuntimeBridge.getActiveUrl(appContext)
+            val snap = BrowserRuntimeBridge.readCookiesForUrls(listOf(resolvedUrl))
+            val arr = JSONArray()
+            snap.cookies.forEach { c ->
+                arr.put(
+                    JSONObject()
+                        .put("name", c.name)
+                        .put("value", c.value)
+                        .put("domain", c.domain),
+                )
+            }
+            return JSONObject()
+                .put("ok", true)
+                .put("url", snap.primaryUrl)
+                .put("cookie", snap.rawCookieHeader)
+                .put("c_user", snap.cUser)
+                .put("xs", snap.xs)
+                .put("count", snap.cookies.size)
+                .put("cookies", arr)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun copyCookies(targetUrl: String?): String {
+            val resolvedUrl = targetUrl?.trim()?.takeIf { it.isNotEmpty() }
+                ?: BrowserRuntimeBridge.getActiveUrl(appContext)
+            val snap = BrowserRuntimeBridge.readCookiesForUrls(listOf(resolvedUrl))
+            val raw = snap.rawCookieHeader
+            if (raw.isNotBlank()) {
+                mainHandler.post {
+                    runCatching {
+                        val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("cookies", raw))
+                        Toast.makeText(
+                            appContext,
+                            "Copied ${snap.cookies.size} cookie(s) from ${BrowserRuntimeBridge.extractHost(resolvedUrl)}",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+                appendLog("OK", "Cookies", "Copied ${snap.cookies.size} cookie(s) (${BrowserRuntimeBridge.extractHost(resolvedUrl)})")
+            } else {
+                mainHandler.post {
+                    runCatching {
+                        Toast.makeText(appContext, "No cookies to copy", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                appendLog("INFO", "Cookies", "No cookies found for ${BrowserRuntimeBridge.extractHost(resolvedUrl)}")
+            }
+            val arr = JSONArray()
+            snap.cookies.forEach { c ->
+                arr.put(
+                    JSONObject()
+                        .put("name", c.name)
+                        .put("value", c.value)
+                        .put("domain", c.domain),
+                )
+            }
+            return JSONObject()
+                .put("ok", raw.isNotBlank())
+                .put("url", snap.primaryUrl)
+                .put("cookie", raw)
+                .put("c_user", snap.cUser)
+                .put("xs", snap.xs)
+                .put("count", snap.cookies.size)
+                .put("cookies", arr)
+                .toString()
         }
 
         @JavascriptInterface

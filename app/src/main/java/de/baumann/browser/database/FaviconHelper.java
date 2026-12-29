@@ -106,6 +106,31 @@ public class FaviconHelper extends SQLiteOpenHelper {
         });
     }
 
+    public interface FaviconCallback {
+        void onResult(Bitmap bitmap);
+    }
+
+    public static void loadCachedFavicon(Context context, String url, FaviconCallback callback) {
+        if (url == null || url.isEmpty() || callback == null) return;
+        executor.execute(() -> {
+            Bitmap bitmap = null;
+            try (FaviconHelper faviconHelper = new FaviconHelper(context)) {
+                String domain = HelperUtils.domain(url);
+                try (Cursor cursor = faviconHelper.getReadableDatabase().query(TABLE_FAVICON,
+                        new String[]{IMAGE}, DOMAIN + " = ?", new String[]{domain},
+                        null, null, null, null)) {
+                    if (cursor.moveToFirst()) {
+                        bitmap = getBitmap(cursor.getBlob(cursor.getColumnIndexOrThrow(IMAGE)));
+                    }
+                }
+            } catch (Exception e) {
+                Log.e("FaviconHelper", "Error loading cached favicon", e);
+            }
+            final Bitmap finalBitmap = bitmap;
+            mainHandler.post(() -> callback.onResult(finalBitmap));
+        });
+    }
+
     private static int getFallbackIcon(Context context) {
         boolean catMode = PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("cat_mode_enabled", false);

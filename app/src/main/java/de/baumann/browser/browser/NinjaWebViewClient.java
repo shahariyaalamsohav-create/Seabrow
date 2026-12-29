@@ -122,7 +122,7 @@ public class NinjaWebViewClient extends WebViewClient {
         super.doUpdateVisitedHistory(view, url, isReload);
         if (view instanceof NinjaWebView webView && isReaderUiEnabledForUrl(view.getContext(), url)) {
             ReaderUtils.hideWebViewForReader(webView, url);
-        } else if (view instanceof NinjaWebView webView) {
+        } else if (view instanceof NinjaWebView webView && webView.getAlpha() < 1f) {
             webView.setAlpha(1f);
         }
         tech.xvanturing.freeproxy.browser.UserscriptManager.injectMatchingScripts(view, url, "document-end");
@@ -133,7 +133,7 @@ public class NinjaWebViewClient extends WebViewClient {
 
         if (view instanceof NinjaWebView webView && isReaderUiEnabledForUrl(view.getContext(), url)) {
             ReaderUtils.hideWebViewForReader(webView, url);
-        } else if (view instanceof NinjaWebView webView) {
+        } else if (view instanceof NinjaWebView webView && webView.getAlpha() < 1f) {
             webView.setAlpha(1f);
         }
 
@@ -141,6 +141,7 @@ public class NinjaWebViewClient extends WebViewClient {
         hideNativeErrorOverlay(view);
         TrackingUtils.FingerprintProtector.injectFallback(view, ninjaWebView.isFingerPrintProtection());
         TrackingUtils.WebRtcBlocker.injectFallback(view);
+        TrackingUtils.ChromeObjectCompat.injectFallback(view);
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
 
         super.onPageStarted(view, url, favicon);
@@ -166,9 +167,6 @@ public class NinjaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
-
-        if (ninjaWebView.isForeground()) ninjaWebView.invalidate();
-        else ninjaWebView.postInvalidate();
 
         BG_EXECUTOR.execute(() -> {
             try {
@@ -210,15 +208,15 @@ public class NinjaWebViewClient extends WebViewClient {
         // Sicherheitsnetz: Auch auslösen, wenn ein langer Artikel den frühen Reader-Mode beim Nachladen überschrieben hat
         if (view instanceof NinjaWebView webView) {
             if ("about:blank".equals(url)) {
-                webView.setVisibility(View.VISIBLE);
-                webView.setAlpha(1f);
+                if (webView.getVisibility() != View.VISIBLE) webView.setVisibility(View.VISIBLE);
+                if (webView.getAlpha() < 1f) webView.setAlpha(1f);
                 return;
             }
             if (isReaderUiEnabledForUrl(view.getContext(), url)) {
                 ReaderUtils.enableReaderMode(webView, url);
             } else {
-                webView.setVisibility(View.VISIBLE);
-                webView.setAlpha(1f);
+                if (webView.getVisibility() != View.VISIBLE) webView.setVisibility(View.VISIBLE);
+                if (webView.getAlpha() < 1f) webView.setAlpha(1f);
             }
         }
 

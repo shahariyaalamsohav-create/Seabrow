@@ -1,120 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:tools="http://android.com"
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools2="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/appBar_size"
-        android:layout_alignParentBottom="true"
-        android:layout_alignParentStart="true"
-        android:layout_marginStart="@dimen/spacing_large"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/fab_showAppBar"
-            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-            android:layout_width="@dimen/button_size"
-            android:layout_height="@dimen/button_size"
-            android:layout_gravity="center"
-            android:importantForAccessibility="no"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            app:icon="@drawable/icon_show"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="@dimen/icon_size"
-            app:iconTint="?attr/colorOnSurface"
-            android:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:strokeColor="?attr/colorSecondaryContainer"
-            app:strokeWidth="1dp"
-            tools:ignore="ContentDescription"/>
-
-
-    </LinearLayout>
-
+    <!-- Movable Address Bar (defaults to TOP, can snap to BOTTOM via Site Controls or drag) -->
     <LinearLayout
         android:id="@+id/appBar"
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/appBar_size"
-        android:orientation="vertical"
-        android:layout_alignParentBottom="true">
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_gravity="top"
-            android:background="?attr/colorOutlineVariant" />
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:background="?attr/colorSurfaceContainerLow"
+        android:elevation="2dp"
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="?attr/colorSecondaryContainer"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:paddingHorizontal="4dp">
 
-            <RelativeLayout
-                android:layout_width="@dimen/spacing_xlarge"
-                android:layout_height="@dimen/spacing_xlarge"
-                android:layout_marginStart="@dimen/spacing_large"
-                android:gravity="center_vertical">
+            <!-- Left Shield / Site Controls button (2nd screenshot red circle) -->
+            <ImageButton
+                android:id="@+id/btn_site_controls"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Site settings, cookies &amp; data"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_browser_shield"
+                app:tint="?attr/colorOnSurface" />
 
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.Material3.CardView.Filled"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    app:cardCornerRadius="@dimen/spacing_xsmall">
-
-                    <ImageView
-                        android:id="@+id/icon_start"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:importantForAccessibility="no"
-                        android:scaleType="fitCenter"
-                        android:background="?attr/colorSecondaryContainer"
-                        tools:ignore="ContentDescription" />
-
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.progressindicator.CircularProgressIndicator
-                    android:id="@+id/menu_progress_bar"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="?attr/colorSecondaryContainer"
-                    app:indicatorColor="?attr/colorSecondary"
-                    app:trackColor="?attr/colorSurfaceContainerHigh"
-                    app:indicatorSize="20dp"
-                    app:trackThickness="@dimen/spacing_xsmall"/>
-
-            </RelativeLayout>
-
+            <!-- URL / Address Bar (tap to edit/search, drag up/down to move bar top/bottom) -->
             <LinearLayout
                 android:id="@+id/textGroup"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/appBar_size"
-                android:layout_marginStart="@dimen/spacing_medium"
-                android:layout_marginTop="@dimen/spacing_medium"
-                android:layout_marginEnd="162dp"
-                android:layout_marginBottom="@dimen/spacing_medium"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/appBar_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/spacing_xxsmall"
-                    android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textStyle="bold" />
+                android:orientation="vertical"
+                android:paddingHorizontal="6dp">
 
                 <TextView
                     android:id="@+id/appbar_URL"
@@ -123,91 +50,200 @@
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOutline" />
+                    android:singleLine="true"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="15.5sp" />
+
+                <TextView
+                    android:id="@+id/appBar_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:visibility="gone"
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
             </LinearLayout>
+
+            <!-- Right Refresh button -->
+            <ImageButton
+                android:id="@+id/btn_browser_refresh"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/menu_reload"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/icon_refresh"
+                app:tint="?attr/colorOnSurface" />
+
+        </LinearLayout>
+
+        <!-- Thin horizontal loading progress bar -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/browser_progress_bar"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:max="100"
+            android:visibility="invisible"
+            app:indicatorColor="?attr/colorPrimary"
+            app:trackColor="@android:color/transparent"
+            app:trackThickness="2dp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.7dp"
+            android:background="?attr/colorOutlineVariant" />
+
+    </LinearLayout>
+
+    <!-- Bottom 5-Icon Navigation Bar matching reference browser interface -->
+    <LinearLayout
+        android:id="@+id/browser_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:background="?attr/colorSurfaceContainerLow"
+        android:elevation="4dp"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.7dp"
+            android:background="?attr/colorOutlineVariant" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:weightSum="5">
+
+            <ImageButton
+                android:id="@+id/nav_back"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_browser_back"
+                app:tint="?attr/colorOnSurface" />
+
+            <ImageButton
+                android:id="@+id/nav_forward"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Forward"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_browser_forward"
+                app:tint="?attr/colorOnSurface" />
+
+            <ImageButton
+                android:id="@+id/nav_home"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Home"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/icon_home"
+                app:tint="?attr/colorOnSurface" />
+
+            <FrameLayout
+                android:id="@+id/nav_tabs"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="Tabs"
+                android:focusable="true">
+
+                <TextView
+                    android:id="@+id/nav_tabs_count"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_tab_count_box"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+            </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/nav_menu"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Menu"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_browser_menu"
+                app:tint="?attr/colorOnSurface" />
 
         </LinearLayout>
 
     </LinearLayout>
 
+    <!-- Hidden legacy IDs retained safely for compatibility with existing BrowserActivity code -->
     <LinearLayout
         android:id="@+id/appBar_buttons"
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/appBar_size"
-        android:layout_alignParentBottom="true"
-        android:layout_alignParentEnd="true"
-        android:layout_marginEnd="@dimen/spacing_large"
-        android:gravity="center_vertical"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:orientation="horizontal"
-        tools2:ignore="RelativeOverlap">
+        android:visibility="gone"
+        tools:ignore="UselessLeaf">
+
+        <ImageView
+            android:id="@+id/icon_start"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/menu_progress_bar"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/fab_showAppBar"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/fab_cookie"
-            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-            android:layout_width="@dimen/button_size"
-            android:layout_height="@dimen/button_size"
-            android:layout_gravity="center"
-            android:layout_marginEnd="@dimen/spacing_small"
-            android:contentDescription="@string/menu_cookies"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            app:icon="@drawable/icon_cookie"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="@dimen/icon_size"
-            app:iconTint="?attr/colorOnSurface"
-            android:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:strokeColor="?attr/colorSecondaryContainer"
-            app:strokeWidth="1dp" />
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/fab_overview"
-            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-            android:layout_width="@dimen/button_size"
-            android:layout_height="@dimen/button_size"
-            android:layout_gravity="center"
-            android:layout_marginEnd="@dimen/spacing_small"
-            android:importantForAccessibility="no"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            app:icon="@drawable/icon_bookmark"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="@dimen/icon_size"
-            app:iconTint="?attr/colorOnSurface"
-            android:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:strokeColor="?attr/colorSecondaryContainer"
-            app:strokeWidth="1dp"
-            tools:ignore="ContentDescription"/>
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/fab_menu"
-            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-            android:layout_width="@dimen/button_size"
-            android:layout_height="@dimen/button_size"
-            android:layout_gravity="center"
-            android:importantForAccessibility="no"
-            android:insetLeft="0dp"
-            android:insetTop="0dp"
-            android:insetRight="0dp"
-            android:insetBottom="0dp"
-            app:icon="@drawable/icon_profile_standard"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp"
-            app:iconSize="@dimen/icon_size"
-            app:iconTint="?attr/colorOnSurface"
-            android:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:strokeColor="?attr/colorSecondaryContainer"
-            app:strokeWidth="1dp"
-            tools:ignore="ContentDescription"/>
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
     </LinearLayout>
 
-</RelativeLayout>
-
+</merge>

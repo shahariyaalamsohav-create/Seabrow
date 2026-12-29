@@ -111,7 +111,8 @@ public class DeleteUtils {
             File sharedPrefsDir = new File(context.getFilesDir().getParent(), "shared_prefs");
             if (sharedPrefsDir.exists() && sharedPrefsDir.isDirectory()) {
                 for (String file : Objects.requireNonNull(sharedPrefsDir.list())) {
-                    if (!file.equals("clear_data_settings.xml")) {
+                    if (!file.equals("clear_data_settings.xml")
+                            && !file.equals("sra_website_language_prefs.xml")) {
                         context.getSharedPreferences(file.replace(".xml", ""), Context.MODE_PRIVATE)
                                 .edit().clear().apply();
                     }

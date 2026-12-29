@@ -1,15 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:id="@+id/main"
+    android:background="?attr/colorSurface"
     tools:ignore="ContentDescription">
 
-    <FrameLayout
-        android:id="@+id/main_content"
+    <tech.xvanturing.freeproxy.browser.PullToRefreshLayout
+        android:id="@+id/pull_to_refresh"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"/>
+        android:layout_height="match_parent"
+        android:layout_below="@+id/appBar"
+        android:layout_above="@+id/browser_bottom_bar">
+
+        <FrameLayout
+            android:id="@+id/main_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?attr/colorSurface" />
+
+    </tech.xvanturing.freeproxy.browser.PullToRefreshLayout>
+
+    <tech.xvanturing.freeproxy.browser.BrowserHomepageView
+        android:id="@+id/browser_homepage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_alignParentTop="true"
+        android:layout_above="@+id/browser_bottom_bar"
+        android:visibility="gone" />
 
     <include layout="@layout/include_appbar" />
 

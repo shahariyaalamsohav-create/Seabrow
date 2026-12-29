@@ -124,7 +124,8 @@ object WebsiteLanguageManager {
     private val languageHandlers = java.util.WeakHashMap<android.webkit.WebView, androidx.webkit.ScriptHandler>()
     private val trackedWebViews = java.util.WeakHashMap<android.webkit.WebView, Boolean>()
 
-    private fun refreshAllTrackedWebViews() {
+    @JvmStatic
+    fun refreshAllTrackedWebViews() {
         val views = synchronized(languageHandlers) { trackedWebViews.keys.toList() }
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         mainHandler.post {
@@ -132,6 +133,16 @@ object WebsiteLanguageManager {
                 runCatching { syncDocumentStartScript(wv) }
             }
         }
+    }
+
+    @JvmStatic
+    fun reapplySelectedLanguage(context: Context, webView: android.webkit.WebView? = null) {
+        val lang = getSelectedLanguage(context)
+        _selectedCode.value = lang.code
+        if (webView != null) {
+            runCatching { syncDocumentStartScript(webView) }
+        }
+        refreshAllTrackedWebViews()
     }
 
     @JvmStatic

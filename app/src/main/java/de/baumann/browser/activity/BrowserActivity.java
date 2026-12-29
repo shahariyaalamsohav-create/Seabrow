@@ -48,6 +48,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -56,11 +57,13 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -96,6 +99,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -163,6 +167,19 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     private View contentView;
     private View customView;
     private FrameLayout contentFrame;
+    private tech.xvanturing.freeproxy.browser.PullToRefreshLayout pullToRefresh;
+    private tech.xvanturing.freeproxy.browser.BrowserHomepageView browserHomepage;
+    private View browserBottomBar;
+    private LinearProgressIndicator browserProgressBar;
+    private ImageButton btnSiteControls;
+    private ImageButton btnBrowserRefresh;
+    private ImageButton navBack;
+    private ImageButton navForward;
+    private ImageButton navHome;
+    private ImageButton navMenu;
+    private View navTabs;
+    private TextView navTabsCount;
+    private String currentAddressBarPosition = "top";
     private FrameLayout fullscreenHolder;
     private BottomNavigationView bottom_navigation;
     private CircularProgressIndicator progressBar;
@@ -556,6 +573,11 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             return;
         }
 
+        if (browserHomepage != null && browserHomepage.getVisibility() == VISIBLE) {
+            hideHomepage();
+            return;
+        }
+
         if (ninjaWebView.canGoBack()) {
             android.webkit.WebBackForwardList history = ninjaWebView.copyBackForwardList();
             int prevIndex = history.getCurrentIndex() - 1;
@@ -663,6 +685,13 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         currentAlbumController = controller;
         currentAlbumController.activate();
 
+        if (browserHomepage != null && browserHomepage.getVisibility() == VISIBLE) {
+            String tabUrl = controller.getAlbumUrl();
+            if (tabUrl != null && !tabUrl.isEmpty() && !"about:blank".equals(tabUrl)) {
+                hideHomepage();
+            }
+        }
+
         final View av = (View) controller;
         av.animate().cancel();
         if (av.getBackground() != null) contentFrame.setBackground(av.getBackground());
@@ -675,18 +704,20 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             if (child.getId() == R.id.error_layout_root) contentFrame.removeViewAt(i);
         }
 
-        // 2. Ansicht austauschen (mit Crossfade bei > 1 Tab)
-        if (contentFrame.isLaidOut() && contentFrame.getChildCount() > 0 && BrowserContainer.size() > 1) {
-            final View oldView = contentFrame.getChildAt(0);
-            oldView.animate()
+        // 2. Ansicht austauschen (flackerfrei: kein Crossfade bei identischem Tab)
+        final View existingChild = contentFrame.getChildCount() > 0 ? contentFrame.getChildAt(0) : null;
+        if (existingChild == av) {
+            av.setAlpha(1f);
+        } else if (contentFrame.isLaidOut() && existingChild != null && BrowserContainer.size() > 1) {
+            existingChild.animate()
                     .alpha(0f)
-                    .setDuration(200)
-                    .withEndAction(() -> contentFrame.removeView(oldView))
+                    .setDuration(140)
+                    .withEndAction(() -> contentFrame.removeView(existingChild))
                     .start();
 
             av.setAlpha(0f);
             contentFrame.addView(av);
-            av.animate().alpha(1f).setDuration(200).start();
+            av.animate().alpha(1f).setDuration(140).start();
         } else {
             contentFrame.removeAllViews();
             av.setAlpha(1f);
@@ -765,16 +796,31 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
     @Override
     public synchronized void updateProgress(final int progress) {
-        if (progressBar == null || !(currentAlbumController instanceof NinjaWebView activeWebView) || !activeWebView.isForeground()) {
+        if (!(currentAlbumController instanceof NinjaWebView activeWebView) || !activeWebView.isForeground()) {
             return;
         }
-        if (progress < 100) {
-            if (progressBar.getVisibility() != VISIBLE) {
-                progressBar.setVisibility(VISIBLE);
+        if (browserProgressBar != null) {
+            if (progress < 100) {
+                if (browserProgressBar.getVisibility() != VISIBLE) {
+                    browserProgressBar.setVisibility(VISIBLE);
+                }
+                browserProgressBar.setProgressCompat(progress, true);
+            } else {
+                browserProgressBar.setProgressCompat(100, false);
+                browserProgressBar.setVisibility(INVISIBLE);
             }
-            progressBar.setProgressCompat(progress, true);
-        } else {
-            progressBar.setVisibility(GONE);
+        }
+        if (progressBar != null && progressBar.getVisibility() == VISIBLE) {
+            if (progress < 100) {
+                progressBar.setProgressCompat(progress, true);
+            } else {
+                progressBar.setVisibility(GONE);
+            }
+        }
+        if (progress >= 100) {
+            if (pullToRefresh != null) {
+                pullToRefresh.setRefreshing(false);
+            }
             updateOmniBox();
         }
     }
@@ -1097,12 +1143,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // OMNIBOX ANIMATIONS-HILFSMETHODE
     // ==========================================
     private void animateAppBar(final View appBar, final View buttons, final float translationY) {
-        final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, translationY);
-        final ObjectAnimator animButtons = ObjectAnimator.ofFloat(buttons, View.TRANSLATION_Y, translationY);
-        final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.playTogether(animAppBar, animButtons);
-        animatorSet.setDuration(250);
-        animatorSet.start();
+        // Keep the docked top/bottom address bar stable without jittery off-screen translation
+        if (appBar != null) appBar.setTranslationY(0f);
+        if (buttons != null) buttons.setTranslationY(0f);
     }
 
     // ==========================================
@@ -1114,68 +1157,184 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         appBar_title = findViewById(R.id.appBar_title);
         contentView = findViewById(android.R.id.content);
         appBar_buttons = findViewById(R.id.appBar_buttons);
-        MaterialButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
+        pullToRefresh = findViewById(R.id.pull_to_refresh);
+        browserHomepage = findViewById(R.id.browser_homepage);
+        browserBottomBar = findViewById(R.id.browser_bottom_bar);
+        browserProgressBar = findViewById(R.id.browser_progress_bar);
+        btnSiteControls = findViewById(R.id.btn_site_controls);
+        btnBrowserRefresh = findViewById(R.id.btn_browser_refresh);
+        navBack = findViewById(R.id.nav_back);
+        navForward = findViewById(R.id.nav_forward);
+        navHome = findViewById(R.id.nav_home);
+        navTabs = findViewById(R.id.nav_tabs);
+        navTabsCount = findViewById(R.id.nav_tabs_count);
+        navMenu = findViewById(R.id.nav_menu);
 
-        fab_showAppBar.setOnClickListener(v1 -> {
-            sp.edit().putBoolean("hideToolbar", false).apply();
-            appBar.setVisibility(VISIBLE);
-            animateAppBar(appBar, appBar_buttons, 0f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 0f);
-        });
+        if (pullToRefresh != null) {
+            pullToRefresh.setCanChildScrollUpProvider(() -> {
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    return wv.canScrollVertically(-1);
+                }
+                return false;
+            });
+            pullToRefresh.setOnRefreshListener(() -> {
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    wv.reload();
+                } else {
+                    pullToRefresh.setRefreshing(false);
+                }
+            });
+        }
 
-        fab_showAppBar.setOnLongClickListener(v -> {
-            fab_showAppBar.setEnabled(false);
-            fab_showAppBar.animate()
-                    .alpha(0f).scaleX(0f).scaleY(0f)
-                    .setDuration(250)
-                    .withEndAction(() -> {
-                        fab_showAppBar.setVisibility(INVISIBLE);
-
-                        final Runnable fadeInAction = () -> {
-                            fab_showAppBar.setVisibility(VISIBLE);
-                            fab_showAppBar.animate()
-                                    .alpha(1f).scaleX(1f).scaleY(1f)
-                                    .setDuration(250)
-                                    .withEndAction(() -> fab_showAppBar.setEnabled(true))
-                                    .start();
-                        };
-
-                        fab_showAppBar.postDelayed(fadeInAction, 5000);
-                        fab_showAppBar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                            @Override
-                            public void onViewAttachedToWindow(@NonNull final View v) {}
-                            @Override
-                            public void onViewDetachedFromWindow(@NonNull final View v) {
-                                fab_showAppBar.removeCallbacks(fadeInAction);
-                                fab_showAppBar.removeOnAttachStateChangeListener(this);
-                            }
-                        });
-                    })
-                    .start();
-            return true;
-        });
-
-        appBar.setOnClickListener(view -> {
+        final View.OnClickListener openSearchListener = view -> {
             initSearch();
-            search_input.setText(ninjaWebView.getUrl());
+            if (ninjaWebView != null) {
+                search_input.setText(ninjaWebView.getUrl());
+            }
             updateLiveCookieUi(ninjaWebView != null ? ninjaWebView.getUrl() : "");
             dialogSearch.show();
             HelperUtils.showSoftKeyboard(search_input);
-        });
+        };
 
-        appBar.setOnLongClickListener(v -> {
-            sp.edit().putBoolean("hideToolbar", true).apply();
-            animateAppBar(appBar, appBar_buttons, 275f);
-            animateAppBar(searchOnSiteLayout, appBar_buttons, 275f);
-            return true;
-        });
+        final View textGroup = findViewById(R.id.textGroup);
+        if (textGroup != null) {
+            textGroup.setOnClickListener(openSearchListener);
+            final float dragThresholdPx = 56f * getResources().getDisplayMetrics().density;
+            final float[] touchDownY = {0f};
+            final boolean[] didMoveBar = {false};
+            textGroup.setOnTouchListener((v, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN -> {
+                        touchDownY[0] = event.getRawY();
+                        didMoveBar[0] = false;
+                        return false;
+                    }
+                    case MotionEvent.ACTION_MOVE -> {
+                        if (!didMoveBar[0]) {
+                            float dy = event.getRawY() - touchDownY[0];
+                            if (dy > dragThresholdPx && "top".equals(currentAddressBarPosition)) {
+                                didMoveBar[0] = true;
+                                applyAddressBarPosition("bottom");
+                                CatToast.show(context, "Address bar moved to Bottom", 1);
+                                return true;
+                            } else if (dy < -dragThresholdPx && "bottom".equals(currentAddressBarPosition)) {
+                                didMoveBar[0] = true;
+                                applyAddressBarPosition("top");
+                                CatToast.show(context, "Address bar moved to Top", 1);
+                                return true;
+                            }
+                        }
+                        return didMoveBar[0];
+                    }
+                    case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (didMoveBar[0]) {
+                            didMoveBar[0] = false;
+                            return true;
+                        }
+                        return false;
+                    }
+                }
+                return false;
+            });
+        }
+        if (appBar != null) {
+            appBar.setOnClickListener(openSearchListener);
+        }
+
+        if (btnSiteControls != null) {
+            btnSiteControls.setOnClickListener(v -> {
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    String currentUrl = wv.getUrl() != null ? ReaderUtils.stripReaderTag(wv.getUrl()) : "";
+                    showDialogFastToggle(wv.getTitle(), currentUrl, fab_menu);
+                }
+            });
+        }
+
+        if (btnBrowserRefresh != null) {
+            btnBrowserRefresh.setOnClickListener(v -> {
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    wv.reload();
+                }
+            });
+        }
+
+        if (navBack != null) {
+            navBack.setOnClickListener(v -> {
+                if (currentAlbumController instanceof NinjaWebView wv && wv.canGoBack()) {
+                    wv.goBack();
+                }
+            });
+        }
+
+        if (navForward != null) {
+            navForward.setOnClickListener(v -> {
+                if (currentAlbumController instanceof NinjaWebView wv && wv.canGoForward()) {
+                    wv.goForward();
+                }
+            });
+        }
+
+        if (browserHomepage != null) {
+            browserHomepage.setOnShortcutClickListener(shortcutUrl -> {
+                hideHomepage();
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    wv.loadUrl(shortcutUrl);
+                } else {
+                    addAlbum(getString(R.string.app_name), shortcutUrl, true);
+                }
+            });
+            browserHomepage.setOnSearchClickListener(() -> {
+                initSearch();
+                if (ninjaWebView != null) {
+                    search_input.setText("");
+                }
+                updateLiveCookieUi(ninjaWebView != null ? ninjaWebView.getUrl() : "");
+                dialogSearch.show();
+                HelperUtils.showSoftKeyboard(search_input);
+            });
+            browserHomepage.setOnClearDataClickListener(this::showClearDataDialog);
+        }
+
+        if (navHome != null) {
+            navHome.setOnClickListener(v -> {
+                if (browserHomepage != null && browserHomepage.getVisibility() == VISIBLE) {
+                    hideHomepage();
+                } else {
+                    showHomepage();
+                }
+            });
+        }
+
+        if (navTabs != null) {
+            navTabs.setOnClickListener(v -> showOverview());
+        }
+
+        if (navMenu != null) {
+            navMenu.setOnClickListener(v -> {
+                if (currentAlbumController instanceof NinjaWebView wv) {
+                    showOverflow(null, 0, wv.getTitle(), wv.getUrl(), null, null, 0);
+                }
+            });
+        }
+
+        applyAddressBarPosition(sp.getString("sp_address_bar_position", "top"));
+
+        MaterialButton fab_showAppBar = findViewById(R.id.fab_showAppBar);
+        if (fab_showAppBar != null) {
+            fab_showAppBar.setOnClickListener(v1 -> {
+                sp.edit().putBoolean("hideToolbar", false).apply();
+                if (appBar != null) appBar.setVisibility(VISIBLE);
+            });
+        }
 
         fab_menu = findViewById(R.id.fab_menu);
-        fab_menu.setOnClickListener(view -> showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0));
-        fab_menu.setOnLongClickListener(view -> {
-            performGesture("setting_gesture_tabButton", ReaderUtils.stripReaderTag(ninjaWebView.getUrl()));
-            return true;
-        });
+        if (fab_menu != null) {
+            fab_menu.setOnClickListener(view -> showOverflow(null, 0, ninjaWebView.getTitle(), ninjaWebView.getUrl(), null, null, 0));
+            fab_menu.setOnLongClickListener(view -> {
+                performGesture("setting_gesture_tabButton", ReaderUtils.stripReaderTag(ninjaWebView.getUrl()));
+                return true;
+            });
+        }
 
         fab_cookie = findViewById(R.id.fab_cookie);
         if (fab_cookie != null) {
@@ -1326,12 +1485,88 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     // FINALE SUCHABFRAGE AUSFÜHREN
     // ==========================================
     private void handleFinalSearch(final String query) {
-        if (!query.isEmpty() && !query.equals(ninjaWebView.getUrl())) {
-            ninjaWebView.loadUrl(query);
+        if (!query.isEmpty() && (ninjaWebView == null || !query.equals(ninjaWebView.getUrl()))) {
+            hideHomepage();
+            if (ninjaWebView != null) {
+                ninjaWebView.loadUrl(query);
+            } else {
+                addAlbum(getString(R.string.app_name), query, true);
+            }
             hideSearch();
         } else {
+            hideHomepage();
+            hideSearch();
             CatToast.show(this, R.string.toast_input_empty, 3);
         }
+    }
+
+    public void showHomepage() {
+        if (browserHomepage == null) return;
+        browserHomepage.reloadShortcuts();
+        browserHomepage.setVisibility(VISIBLE);
+        browserHomepage.bringToFront();
+        if (browserBottomBar != null) browserBottomBar.bringToFront();
+        if (appBar != null) appBar.setVisibility(GONE);
+    }
+
+    public void hideHomepage() {
+        if (browserHomepage == null) return;
+        browserHomepage.setVisibility(GONE);
+        if (appBar != null && (searchOnSiteLayout == null || searchOnSiteLayout.getVisibility() != VISIBLE)) {
+            appBar.setVisibility(VISIBLE);
+        }
+    }
+
+    public void showClearDataDialog() {
+        final WebView active = (currentAlbumController instanceof NinjaWebView wv) ? wv : ninjaWebView;
+        tech.xvanturing.freeproxy.browser.ClearDataDialog.show(this, active, () -> {
+            updateLiveCookieUi(active != null ? active.getUrl() : "");
+            if (browserHomepage != null && browserHomepage.getVisibility() == VISIBLE) {
+                browserHomepage.reloadShortcuts();
+            } else if (active instanceof NinjaWebView nwv) {
+                String currentUrl = nwv.getUrl();
+                if (currentUrl != null && !currentUrl.isEmpty() && !"about:blank".equals(currentUrl)) {
+                    nwv.reloadWithFreshHeaders();
+                }
+            }
+        });
+    }
+
+    public void applyAddressBarPosition(String position) {
+        String normalized = "bottom".equalsIgnoreCase(position) ? "bottom" : "top";
+        currentAddressBarPosition = normalized;
+        sp.edit().putString("sp_address_bar_position", normalized).apply();
+
+        if (appBar == null || pullToRefresh == null || browserBottomBar == null) return;
+
+        RelativeLayout.LayoutParams barLp = (RelativeLayout.LayoutParams) appBar.getLayoutParams();
+        RelativeLayout.LayoutParams contentLp = (RelativeLayout.LayoutParams) pullToRefresh.getLayoutParams();
+
+        barLp.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
+        barLp.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        barLp.removeRule(RelativeLayout.ABOVE);
+        barLp.removeRule(RelativeLayout.BELOW);
+
+        contentLp.removeRule(RelativeLayout.ALIGN_PARENT_TOP);
+        contentLp.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        contentLp.removeRule(RelativeLayout.ABOVE);
+        contentLp.removeRule(RelativeLayout.BELOW);
+
+        if ("bottom".equals(normalized)) {
+            barLp.addRule(RelativeLayout.ABOVE, R.id.browser_bottom_bar);
+            contentLp.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
+            contentLp.addRule(RelativeLayout.ABOVE, R.id.appBar);
+        } else {
+            barLp.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
+            contentLp.addRule(RelativeLayout.BELOW, R.id.appBar);
+            contentLp.addRule(RelativeLayout.ABOVE, R.id.browser_bottom_bar);
+        }
+
+        appBar.setTranslationY(0f);
+        appBar.setLayoutParams(barLp);
+        pullToRefresh.setLayoutParams(contentLp);
+        appBar.bringToFront();
+        browserBottomBar.bringToFront();
     }
 
     @SuppressLint("UnsafeOptInUsageError")
@@ -1369,7 +1604,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         final String rawTitle = ninjaWebView.getAlbumTitle();
         final String displayTitle = TextUtils.isEmpty(rawTitle) ? HelperUtils.domain(url) : rawTitle;
-        if (!displayTitle.contentEquals(appBar_title.getText())) {
+        if (appBar_title != null && !displayTitle.contentEquals(appBar_title.getText())) {
             appBar_title.setText(displayTitle);
         }
 
@@ -1377,6 +1612,17 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         if (overflowURL != null && !url.contentEquals(overflowURL.getText())) {
             overflowURL.setText(url);
             HelperUtils.setHighlightedText(context, overflowURL, HelperUtils.domain(url), url);
+        }
+
+        if (navBack != null) {
+            boolean canBack = ninjaWebView.canGoBack();
+            navBack.setEnabled(canBack);
+            navBack.setAlpha(canBack ? 1f : 0.38f);
+        }
+        if (navForward != null) {
+            boolean canFwd = ninjaWebView.canGoForward();
+            navForward.setEnabled(canFwd);
+            navForward.setAlpha(canFwd ? 1f : 0.38f);
         }
 
         // 6. Live-Favicon flackerfrei setzen (nutzt das Tag des ImageViews aus FaviconHelper)
@@ -1406,7 +1652,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
         tech.xvanturing.freeproxy.browser.CookieSnapshot snap =
                 tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.readCookiesForUrls(java.util.Collections.singletonList(url));
         int count = snap.getCookies().size();
-        if (cookieBadgeDrawable != null && fab_cookie != null) {
+        if (cookieBadgeDrawable != null && fab_cookie != null && fab_cookie.getVisibility() == VISIBLE) {
             cookieBadgeDrawable.setVisible(count > 0);
             if (count > 0) cookieBadgeDrawable.setNumber(count);
             BadgeUtils.attachBadgeDrawable(cookieBadgeDrawable, fab_cookie);
@@ -1431,14 +1677,15 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     public void updateTabBadges() {
         final int tabCount = BrowserContainer.size();
         final boolean showBadge = tabCount > 1;
-        if (badgeDrawable != null) {
+        if (navTabsCount != null) {
+            navTabsCount.setText(tabCount > 99 ? "99+" : String.valueOf(Math.max(1, tabCount)));
+        }
+        if (badgeDrawable != null && fab_overview != null && fab_overview.getVisibility() == VISIBLE) {
             badgeDrawable.setVisible(showBadge);
             if (showBadge) {
                 badgeDrawable.setNumber(tabCount);
             }
-            if (fab_overview != null) {
-                BadgeUtils.attachBadgeDrawable(badgeDrawable, fab_overview);
-            }
+            BadgeUtils.attachBadgeDrawable(badgeDrawable, fab_overview);
         }
         if (bottom_navigation != null) {
             bottom_navigation.getOrCreateBadge(R.id.page_0).setNumber(tabCount);
@@ -1631,6 +1878,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             case "menu_userscripts" -> R.drawable.icon_java;
             case "menu_cookies" -> R.drawable.icon_cookie;
             case "menu_website_language" -> R.drawable.icon_web;
+            case "menu_clear_data" -> R.drawable.ic_clear_data;
             case "menu_quit" -> R.drawable.icon_close;
             case "setting_label" -> R.drawable.icon_settings;
             case "menu_restart" -> R.drawable.icon_restart;
@@ -1868,6 +2116,9 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             } else if (resId == R.drawable.icon_web) {
                 startActivity(new Intent(this, tech.xvanturing.freeproxy.browser.WebsiteLanguageActivity.class));
                 dialog_overflow.cancel();
+            } else if (resId == R.drawable.ic_clear_data) {
+                dialog_overflow.cancel();
+                showClearDataDialog();
             } else if (resId == R.drawable.icon_settings) {
                 startActivity(new Intent(this, Settings_Activity.class));
                 dialog_overflow.cancel();
@@ -2022,6 +2273,106 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         ib_save.setVisibility(isWhite ? GONE : VISIBLE);
         ib_delete.setVisibility(isWhite ? VISIBLE : GONE);
+
+        // Site Data, Cookies & Address Bar Controls
+        final String cleanUrl = ReaderUtils.stripReaderTag(url);
+        final String siteDomain = HelperUtils.domain(cleanUrl);
+        final TextView siteCookieSummary = dialogView.findViewById(R.id.site_cookie_summary);
+        final View actionSiteCookies = dialogView.findViewById(R.id.action_site_cookies);
+        final View actionCopySiteCookies = dialogView.findViewById(R.id.action_copy_site_cookies);
+        final View actionClearSiteData = dialogView.findViewById(R.id.action_clear_site_data);
+        final View actionToggleAddressBar = dialogView.findViewById(R.id.action_toggle_address_bar);
+        final TextView tvAddressBarPos = dialogView.findViewById(R.id.tv_address_bar_pos);
+
+        if (siteCookieSummary != null) {
+            tech.xvanturing.freeproxy.browser.CookieSnapshot snap =
+                    tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.readCookiesForUrls(java.util.Collections.singletonList(cleanUrl));
+            int count = snap.getCookies().size();
+            String summary = count + " cookie(s) on " + siteDomain;
+            if (!snap.getCUser().isEmpty()) {
+                summary += " · c_user=" + snap.getCUser();
+            }
+            siteCookieSummary.setText(summary);
+        }
+
+        if (actionSiteCookies != null) {
+            actionSiteCookies.setOnClickListener(v -> {
+                dialogFastToggle.dismiss();
+                Intent cookieIntent = new Intent(this, tech.xvanturing.freeproxy.browser.CookieManagerActivity.class);
+                cookieIntent.putExtra(tech.xvanturing.freeproxy.browser.CookieManagerActivity.EXTRA_URL, cleanUrl);
+                startActivity(cookieIntent);
+            });
+        }
+
+        if (actionCopySiteCookies != null) {
+            actionCopySiteCookies.setOnClickListener(v -> {
+                tech.xvanturing.freeproxy.browser.CookieSnapshot snap =
+                        tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.readCookiesForUrls(java.util.Collections.singletonList(cleanUrl));
+                if (snap.getRawCookieHeader().isEmpty()) {
+                    CatToast.show(context, "No cookies to copy on " + siteDomain, 1);
+                } else {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("cookies", snap.getRawCookieHeader()));
+                    }
+                    CatToast.show(context, "Copied " + snap.getCookies().size() + " cookie(s)", 1);
+                }
+            });
+        }
+
+        if (actionClearSiteData != null) {
+            actionClearSiteData.setOnClickListener(v -> {
+                tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.deleteCookiesForUrl(cleanUrl, ok -> {
+                    runOnUiThread(() -> {
+                        try {
+                            Uri parsed = Uri.parse(cleanUrl);
+                            if (parsed.getScheme() != null && parsed.getHost() != null) {
+                                String origin = parsed.getScheme() + "://" + parsed.getHost();
+                                if (parsed.getPort() != -1) origin += ":" + parsed.getPort();
+                                WebStorage.getInstance().deleteOrigin(origin);
+                            }
+                        } catch (Exception ignored) {}
+                        if (ninjaWebView != null) {
+                            ninjaWebView.clearCache(false);
+                            tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.reapplySelectedLanguage(context, ninjaWebView);
+                            ninjaWebView.reloadWithFreshHeaders();
+                        }
+                        if (siteCookieSummary != null) {
+                            siteCookieSummary.setText("0 cookie(s) on " + siteDomain);
+                        }
+                        tech.xvanturing.freeproxy.browser.WebsiteLanguage lang =
+                                tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.getSelectedLanguage(context);
+                        String langMsg = !tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.CODE_SYSTEM.equals(lang.getCode())
+                                ? " · Language: " + lang.getName()
+                                : "";
+                        CatToast.show(context, "Cleared cookies, storage & cache for " + siteDomain + langMsg, 1);
+                    });
+                    return kotlin.Unit.INSTANCE;
+                });
+            });
+        }
+
+        final View actionClearBrowserData = dialogView.findViewById(R.id.action_clear_browser_data);
+        if (actionClearBrowserData != null) {
+            actionClearBrowserData.setOnClickListener(v -> {
+                dialogFastToggle.dismiss();
+                showClearDataDialog();
+            });
+        }
+
+        if (tvAddressBarPos != null) {
+            tvAddressBarPos.setText("Address Bar Position: " + ("bottom".equals(currentAddressBarPosition) ? "Bottom" : "Top"));
+        }
+        if (actionToggleAddressBar != null) {
+            actionToggleAddressBar.setOnClickListener(v -> {
+                String nextPos = "bottom".equals(currentAddressBarPosition) ? "top" : "bottom";
+                applyAddressBarPosition(nextPos);
+                if (tvAddressBarPos != null) {
+                    tvAddressBarPos.setText("Address Bar Position: " + ("bottom".equals(nextPos) ? "Bottom" : "Top"));
+                }
+                CatToast.show(context, "Address bar moved to " + ("bottom".equals(nextPos) ? "Bottom" : "Top"), 1);
+            });
+        }
 
         // 4. Standard-Icon-Status ermitteln
         int iconRes = R.drawable.icon_close;
@@ -2224,20 +2575,24 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
     }
     
     public void setProfileIcon (final MaterialButton floatingActionButton, final String url) {
-
         final String profile = sp.getString("profile", "profileStandard");
+        final int iconRes = "profileStandard".equals(profile)
+                ? R.drawable.icon_profile_standard
+                : R.drawable.icon_profile_changed;
 
-        if ("profileStandard".equals(profile)) {
-            floatingActionButton.setIconResource(R.drawable.icon_profile_standard);
-            fab_menu.setIconResource(R.drawable.icon_profile_standard);
-        } else {
-            floatingActionButton.setIconResource(R.drawable.icon_profile_changed);
-            fab_menu.setIconResource(R.drawable.icon_profile_changed);
-        }
+        if (floatingActionButton != null) floatingActionButton.setIconResource(iconRes);
+        if (fab_menu != null) fab_menu.setIconResource(iconRes);
+
         listStandard = new ProfileList(context);
-        if (listStandard.isWhite(url)) {
-            floatingActionButton.setIconTint(ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary));
-            fab_menu.setIconTint(ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary));
+        final boolean isWhite = listStandard.isWhite(url);
+        if (isWhite) {
+            ColorStateList tint = ColorStateList.valueOf(HelperUtils.AppColors.colorSecondary);
+            if (floatingActionButton != null) floatingActionButton.setIconTint(tint);
+            if (fab_menu != null) fab_menu.setIconTint(tint);
+        }
+        if (btnSiteControls != null) {
+            btnSiteControls.setImageTintList(ColorStateList.valueOf(
+                    isWhite ? HelperUtils.AppColors.colorPrimary : HelperUtils.AppColors.colorOnSurface));
         }
     }
 
@@ -2758,7 +3113,8 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
             url = BrowserUnit.queryWrapper(context, url.trim());
             addAlbum(null, url, true);
         } else if (1 > BrowserContainer.size()) {
-            addAlbum(getString(R.string.app_name), sp.getString("favoriteURL", "https://codeberg.org/Gaukler_Faun/FOSS_Browser/wiki/Home"), true);
+            addAlbum(getString(R.string.app_name), "about:blank", true);
+            showHomepage();
         }
 
         if (sp.getBoolean("start_overview", false)) showOverview();
@@ -2784,33 +3140,7 @@ public class BrowserActivity extends AppCompatActivity implements BrowserControl
 
         final NinjaWebView newWebView = new NinjaWebView(context);
 
-        // 1. Scroll-Animation für AppBar und Buttons
-        int[] lastScrollY = {0};
-        Handler scrollHandler = new Handler(Looper.getMainLooper());
-        final LinearLayout appBarButtons = findViewById(R.id.appBar_buttons);
-
-        Runnable scrollRunnable = () -> {
-            final int currentScrollY = newWebView.getScrollY();
-            if (lastScrollY[0] > currentScrollY && !sp.getBoolean("hideToolbar", false)) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 0f);
-                final ObjectAnimator animButtons = ObjectAnimator.ofFloat(appBarButtons, View.TRANSLATION_Y, 0f);
-                final AnimatorSet animatorSet = new AnimatorSet();
-                animatorSet.playTogether(animAppBar, animButtons);
-                animatorSet.setDuration(250);
-                animatorSet.start();
-            } else if (lastScrollY[0] < currentScrollY) {
-                final ObjectAnimator animAppBar = ObjectAnimator.ofFloat(appBar, View.TRANSLATION_Y, 275f);
-                animAppBar.setDuration(250);
-                animAppBar.start();
-            }
-            lastScrollY[0] = currentScrollY;
-        };
-
-        newWebView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-            scrollHandler.removeCallbacks(scrollRunnable);
-            lastScrollY[0] = oldScrollY;
-            scrollHandler.postDelayed(scrollRunnable, 50);
-        });
+        // Keep the docked top/bottom address bar stable while scrolling (eliminates scroll/load flicker)
 
         // 2. Long-Click auf Bilder und Links
         newWebView.setOnLongClickListener(v -> {

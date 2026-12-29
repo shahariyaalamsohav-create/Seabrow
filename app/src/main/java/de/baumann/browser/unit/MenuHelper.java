@@ -54,6 +54,7 @@ public class MenuHelper {
         MENU_REGISTRY.put("menu_userscripts", new MenuMeta(R.string.menu_userscripts, R.drawable.icon_java));
         MENU_REGISTRY.put("menu_cookies", new MenuMeta(R.string.menu_cookies, R.drawable.icon_cookie));
         MENU_REGISTRY.put("menu_website_language", new MenuMeta(R.string.menu_website_language, R.drawable.icon_web));
+        MENU_REGISTRY.put("menu_clear_data", new MenuMeta(R.string.menu_clear_data, R.drawable.ic_clear_data));
         MENU_REGISTRY.put("setting_label", new MenuMeta(R.string.setting_label, R.drawable.icon_settings));
         MENU_REGISTRY.put("menu_restart", new MenuMeta(R.string.menu_restart, R.drawable.icon_restart));
         MENU_REGISTRY.put("menu_quit", new MenuMeta(R.string.menu_quit, R.drawable.icon_close));

@@ -128,7 +128,8 @@ public class NinjaWebView extends WebView implements AlbumController {
         setWebViewClient(webViewClient);
         setWebChromeClient(webChromeClient);
         setDownloadListener(downloadListener);
-        setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Use LAYER_TYPE_NONE so Chromium manages its own GPU surface without double-buffer flicker.
+        setLayerType(View.LAYER_TYPE_NONE, null);
         initScrollbars();
 
         WebSettings webSettings = getSettings();
@@ -141,7 +142,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         webSettings.setAllowFileAccess(true);
         webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        webSettings.setOffscreenPreRaster(true);
+        webSettings.setOffscreenPreRaster(false);
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
 
@@ -155,6 +156,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.registerActiveWebView(this);
         TrackingUtils.WebRtcBlocker.setup(this);
+        TrackingUtils.ChromeObjectCompat.setup(this);
         tech.xvanturing.freeproxy.browser.UserscriptManager.syncDocumentStartScripts(this);
         tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.syncDocumentStartScript(this);
     }
