@@ -8,20 +8,32 @@ import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.widget.Toast
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.UUID
+import java.util.WeakHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 /**
- * Full Userscript engine supporting Tampermonkey/Greasemonkey metadata blocks (`// ==UserScript==`),
- * `@match`, `@include`, `@exclude`, `@run-at` (`document-start` / `document-end` / `document-idle`),
- * and core GM_* APIs backed by SharedPreferences and Android Clipboard.
+ * Userscript engine supporting Tampermonkey/Greasemonkey metadata blocks (`// ==UserScript==`),
+ * `@match`, `@include`, `@exclude`, `@exclude-match`, `@run-at` (`document-start` / `document-end` / `document-idle`),
+ * `@namespace`, `@author`, `@grant`, `@noframes`, and core GM_* / GM.* APIs.
  */
 object UserscriptManager {
 
@@ -36,6 +48,19 @@ object UserscriptManager {
     }
 
     private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val xhrExecutor = Executors.newCachedThreadPool()
+    private val documentStartHandlers = WeakHashMap<WebView, MutableList<ScriptHandler>>()
+
+    private val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
     private val _scripts = MutableStateFlow<List<Userscript>>(emptyList())
     val scripts: StateFlow<List<Userscript>> = _scripts.asStateFlow()
 
@@ -71,6 +96,23 @@ object UserscriptManager {
             Log.e(TAG, "Failed to save userscripts: ${e.message}")
         }
         _scripts.value = list
+        refreshActiveDocumentStartScripts(context)
+    }
+
+    private fun refreshActiveDocumentStartScripts(context: Context) {
+        mainHandler.post {
+            val active = BrowserRuntimeBridge.getActiveWebView()
+            if (active != null) {
+                syncDocumentStartScripts(active)
+            }
+            synchronized(documentStartHandlers) {
+                documentStartHandlers.keys.toList().forEach { wv ->
+                    if (wv !== active) {
+                        runCatching { syncDocumentStartScriptsInternal(context, wv) }
+                    }
+                }
+            }
+        }
     }
 
     fun addOrUpdate(context: Context, script: Userscript): Userscript {
@@ -103,6 +145,11 @@ object UserscriptManager {
             code = rawCode,
             enabled = true,
             updatedAt = System.currentTimeMillis(),
+            namespace = meta.namespace,
+            author = meta.author,
+            grants = meta.grants,
+            noFrames = meta.noFrames,
+            rawMeta = meta.rawMeta,
         )
         return addOrUpdate(context, script)
     }
@@ -133,27 +180,38 @@ object UserscriptManager {
         var name: String? = null
         var description = ""
         var version = "1.0"
+        var namespace = ""
+        var author = ""
+        var noFrames = false
         val matches = mutableListOf<String>()
         val excludes = mutableListOf<String>()
+        val grants = mutableListOf<String>()
         var runAt = "document-end"
+        var rawMeta = ""
 
         if (startIdx >= 0 && endIdx > startIdx) {
+            rawMeta = rawCode.substring(startIdx, endIdx + endMarker.length)
             val block = rawCode.substring(startIdx + startMarker.length, endIdx)
-            val linePattern = Pattern.compile("^\\s*//\\s*@(\\S+)\\s+(.*?)\\s*$")
+            val linePattern = Pattern.compile("^\\s*//\\s*@(\\S+)(?:\\s+(.*?))?\\s*$")
             block.lineSequence().forEach { line ->
                 val m = linePattern.matcher(line)
                 if (m.matches()) {
                     val key = m.group(1)?.lowercase().orEmpty()
                     val value = m.group(2)?.trim().orEmpty()
                     when (key) {
-                        "name" -> if (name == null) name = value
-                        "description" -> if (description.isEmpty()) description = value
-                        "version" -> version = value
+                        "name" -> if (name == null && value.isNotEmpty()) name = value
+                        "description" -> if (description.isEmpty() && value.isNotEmpty()) description = value
+                        "version" -> if (value.isNotEmpty()) version = value
+                        "namespace" -> if (namespace.isEmpty() && value.isNotEmpty()) namespace = value
+                        "author" -> if (author.isEmpty() && value.isNotEmpty()) author = value
                         "match", "include" -> if (value.isNotEmpty()) matches.add(value)
-                        "exclude" -> if (value.isNotEmpty()) excludes.add(value)
+                        "exclude", "exclude-match" -> if (value.isNotEmpty()) excludes.add(value)
+                        "grant" -> if (value.isNotEmpty()) grants.add(value)
+                        "noframes" -> noFrames = true
                         "run-at" -> runAt = when (value.lowercase()) {
                             "document-start" -> "document-start"
                             "document-idle" -> "document-idle"
+                            "document-body" -> "document-start"
                             else -> "document-end"
                         }
                     }
@@ -167,6 +225,11 @@ object UserscriptManager {
             matches = matches.distinct(),
             excludes = excludes.distinct(),
             runAt = runAt,
+            namespace = namespace,
+            author = author,
+            grants = grants.distinct(),
+            noFrames = noFrames,
+            rawMeta = rawMeta,
         )
     }
 
@@ -179,30 +242,118 @@ object UserscriptManager {
         return patterns.any { matchSinglePattern(it, url) }
     }
 
-    internal fun matchSinglePattern(rawPattern: String, url: String): Boolean {
+    // Converts a Tampermonkey/Chrome match or include pattern into a regex pattern string
+    // usable by both Kotlin and JavaScript. Handles apex domains and subdomains cleanly.
+    internal fun patternToRegexString(rawPattern: String): PatternSpec {
         val pattern = rawPattern.trim()
-        if (pattern.isEmpty() || pattern == "*" || pattern == "<all_urls>") return true
-        // Regex pattern format: /.../
-        if (pattern.length >= 2 && pattern.startsWith("/") && pattern.endsWith("/")) {
-            return runCatching {
-                Regex(pattern.substring(1, pattern.length - 1)).containsMatchIn(url)
-            }.getOrDefault(false)
+        if (pattern.isEmpty() || pattern == "*" || pattern == "<all_urls>") {
+            return PatternSpec(".*", isRegex = false)
         }
-        // Standard wildcard pattern (*://*.facebook.com/*)
-        val regexSb = StringBuilder("^")
-        for (ch in pattern) {
-            when (ch) {
-                '*' -> regexSb.append(".*")
-                '.', '?', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> {
-                    regexSb.append('\\').append(ch)
+        // Regex literal format: /.../
+        if (pattern.length >= 2 && pattern.startsWith("/") && pattern.endsWith("/")) {
+            return PatternSpec(pattern.substring(1, pattern.length - 1), isRegex = true)
+        }
+
+        // Standard Chrome/Tampermonkey @match format: <scheme>://<host><path>
+        val matchFormat = Regex("^(\\*|https?|file|ftp)://([^/]+)(/.*)?$", RegexOption.IGNORE_CASE)
+            .matchEntire(pattern)
+        if (matchFormat != null) {
+            val scheme = matchFormat.groupValues[1].lowercase()
+            val host = matchFormat.groupValues[2]
+            val path = matchFormat.groupValues[3]
+
+            val schemeRegex = if (scheme == "*") "https?" else Regex.escape(scheme)
+            val hostRegex = when {
+                host == "*" -> "[^/]+"
+                host.startsWith("*.") -> {
+                    val apex = host.substring(2)
+                    "(?:[^/]+\\.)?" + escapeWildcard(apex)
                 }
-                else -> regexSb.append(ch)
+                else -> escapeWildcard(host)
+            }
+            val pathRegex = when {
+                path.isEmpty() || path == "/" -> "(?:/.*)?"
+                else -> escapeWildcard(path)
+            }
+            return PatternSpec("^$schemeRegex://$hostRegex$pathRegex$", isRegex = false)
+        }
+
+        // General @include wildcard format
+        return PatternSpec("^" + escapeWildcard(pattern) + "$", isRegex = false)
+    }
+
+    private fun escapeWildcard(input: String): String {
+        val sb = StringBuilder()
+        for (ch in input) {
+            when (ch) {
+                '*' -> sb.append(".*")
+                '.', '?', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> {
+                    sb.append('\\').append(ch)
+                }
+                else -> sb.append(ch)
             }
         }
-        regexSb.append('$')
+        return sb.toString()
+    }
+
+    internal data class PatternSpec(val source: String, val isRegex: Boolean)
+
+    internal fun matchSinglePattern(rawPattern: String, url: String): Boolean {
+        val spec = patternToRegexString(rawPattern)
         return runCatching {
-            Regex(regexSb.toString(), RegexOption.IGNORE_CASE).matches(url)
+            val regex = if (spec.isRegex) {
+                Regex(spec.source)
+            } else {
+                Regex(spec.source, RegexOption.IGNORE_CASE)
+            }
+            if (spec.isRegex) regex.containsMatchIn(url) else regex.matches(url)
         }.getOrDefault(false)
+    }
+
+    /**
+     * Registers all enabled `document-start` userscripts on the given WebView via
+     * `WebViewCompat.addDocumentStartJavaScript` so they execute before page scripts.
+     */
+    @JvmStatic
+    fun syncDocumentStartScripts(webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        ensureLoaded(webView.context)
+        syncDocumentStartScriptsInternal(webView.context, webView)
+    }
+
+    private fun syncDocumentStartScriptsInternal(context: Context, webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        ensureLoaded(context)
+        synchronized(documentStartHandlers) {
+            documentStartHandlers.remove(webView)?.forEach { handler ->
+                runCatching { handler.remove() }
+            }
+            val startScripts = _scripts.value.filter { it.enabled && it.runAt == "document-start" }
+            if (startScripts.isEmpty()) return
+
+            val handlers = mutableListOf<ScriptHandler>()
+            for (script in startScripts) {
+                val js = buildWrappedScript(script, forceRun = false, includeUrlCheck = true)
+                runCatching {
+                    val handler = WebViewCompat.addDocumentStartJavaScript(webView, js, setOf("*"))
+                    handlers.add(handler)
+                }.onFailure { e ->
+                    Log.w(TAG, "Failed to register document-start script '${script.name}': ${e.message}")
+                }
+            }
+            if (handlers.isNotEmpty()) {
+                documentStartHandlers[webView] = handlers
+            }
+        }
+    }
+
+    @JvmStatic
+    fun clearWebViewHandlers(webView: WebView) {
+        synchronized(documentStartHandlers) {
+            documentStartHandlers.remove(webView)?.forEach { handler ->
+                runCatching { handler.remove() }
+            }
+        }
     }
 
     @JvmStatic
@@ -210,9 +361,11 @@ object UserscriptManager {
         if (url.isNullOrBlank() || url == "about:blank") return
         val context = webView.context
         ensureLoaded(context)
+
+        val supportsDocStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         val toRun = _scripts.value.filter { script ->
             val stageMatch = when (stage) {
-                "document-start" -> script.runAt == "document-start"
+                "document-start" -> !supportsDocStart && script.runAt == "document-start"
                 "document-end" -> script.runAt == "document-end" || script.runAt == "document-idle"
                 else -> true
             }
@@ -220,11 +373,20 @@ object UserscriptManager {
         }
         if (toRun.isEmpty()) return
 
+        if (!webView.settings.javaScriptEnabled) {
+            Log.w(TAG, "Skipping userscripts on $url because JavaScript is disabled for this profile")
+            return
+        }
+
         for (script in toRun) {
-            val wrapped = buildWrappedScript(script)
+            val wrapped = buildWrappedScript(script, forceRun = false, includeUrlCheck = false)
             webView.post {
                 runCatching {
-                    webView.evaluateJavascript(wrapped, null)
+                    webView.evaluateJavascript(wrapped) { result ->
+                        if (result != null && result.contains("__SRA_ERR__")) {
+                            Log.e(TAG, "Userscript '${script.name}' error: $result")
+                        }
+                    }
                 }.onFailure { e ->
                     Log.w(TAG, "Failed to inject '${script.name}': ${e.message}")
                 }
@@ -233,23 +395,147 @@ object UserscriptManager {
     }
 
     @JvmStatic
-    fun buildWrappedScript(script: Userscript): String {
+    @JvmOverloads
+    fun buildWrappedScript(
+        script: Userscript,
+        forceRun: Boolean = false,
+        includeUrlCheck: Boolean = false,
+    ): String {
         val safeId = JSONObject.quote(script.id)
         val safeName = JSONObject.quote(script.name)
         val safeVersion = JSONObject.quote(script.version)
+        val safeNamespace = JSONObject.quote(script.namespace)
+        val safeAuthor = JSONObject.quote(script.author)
+        val safeDesc = JSONObject.quote(script.description)
+        val safeRunAt = JSONObject.quote(script.runAt)
+        val safeRawMeta = JSONObject.quote(script.rawMeta)
         val safeMatches = JSONArray(script.matches).toString()
+        val safeExcludes = JSONArray(script.excludes).toString()
+        val safeGrants = JSONArray(script.grants).toString()
+
+        val urlCheckJs = if (includeUrlCheck) {
+            val matchSpecs = JSONArray()
+            script.matches.ifEmpty { listOf("*") }.forEach { pat ->
+                val spec = patternToRegexString(pat)
+                matchSpecs.put(
+                    JSONObject()
+                        .put("src", spec.source)
+                        .put("isRegex", spec.isRegex),
+                )
+            }
+            val excludeSpecs = JSONArray()
+            script.excludes.forEach { pat ->
+                val spec = patternToRegexString(pat)
+                excludeSpecs.put(
+                    JSONObject()
+                        .put("src", spec.source)
+                        .put("isRegex", spec.isRegex),
+                )
+            }
+            """
+            var __sraMatchSpecs = $matchSpecs;
+            var __sraExcludeSpecs = $excludeSpecs;
+            var __sraTestList = function(list, href) {
+              for (var i = 0; i < list.length; i++) {
+                try {
+                  var re = list[i].isRegex ? new RegExp(list[i].src) : new RegExp(list[i].src, 'i');
+                  if (re.test(href)) return true;
+                } catch (_) {}
+              }
+              return false;
+            };
+            var __sraHref = String(window.location && window.location.href || '');
+            if (!__sraHref || __sraHref === 'about:blank') return;
+            if (__sraExcludeSpecs.length > 0 && __sraTestList(__sraExcludeSpecs, __sraHref)) return;
+            if (!__sraTestList(__sraMatchSpecs, __sraHref)) return;
+            """.trimIndent()
+        } else {
+            ""
+        }
+
+        val noFramesJs = if (script.noFrames) {
+            "try { if (window.top !== window.self) return; } catch (_) { return; }"
+        } else {
+            ""
+        }
+
+        val guardCheck = if (forceRun) {
+            "var __sraShouldRun = true;"
+        } else {
+            """
+            var __sraCurrentHref = String(window.location && window.location.href || '');
+            var __sraShouldRun = (window[__sraGuardKey] !== __sraCurrentHref);
+            if (__sraShouldRun) window[__sraGuardKey] = __sraCurrentHref;
+            """.trimIndent()
+        }
+
+        val runnerExpr = if (script.runAt == "document-idle" && !forceRun) {
+            """
+            if (document.readyState === 'complete') {
+              __sraExec();
+            } else {
+              var __sraIdleDone = false;
+              var __sraRunIdle = function() {
+                if (__sraIdleDone) return;
+                __sraIdleDone = true;
+                __sraExec();
+              };
+              window.addEventListener('load', __sraRunIdle, { once: true });
+              setTimeout(__sraRunIdle, 1200);
+            }
+            """.trimIndent()
+        } else {
+            "__sraExec();"
+        }
+
+        // Trailing newline guarantees a `//` comment at the end of user code never comments out closing braces.
+        val userCode = script.code + "\n"
 
         return """
             (function() {
               try {
+                $noFramesJs
+                $urlCheckJs
                 var __sraScriptId = $safeId;
-                var __sraGuardKey = '__sra_us_ran_' + __sraScriptId;
+                var __sraGuardKey = '__sra_us_href_' + __sraScriptId;
+                $guardCheck
+                if (!__sraShouldRun) return;
+
+                window.__sraGmCbs = window.__sraGmCbs || {};
+                window.__sraGmValListeners = window.__sraGmValListeners || {};
+                window.__sraGmMenuSeq = window.__sraGmMenuSeq || 1;
+                window.__sraGmXhrSeq = window.__sraGmXhrSeq || 1;
+
                 var GM_info = {
-                  script: { name: $safeName, version: $safeVersion, matches: $safeMatches },
-                  scriptHandler: 'SRA Browser Userscripts',
-                  version: '1.0'
+                  script: {
+                    name: $safeName,
+                    namespace: $safeNamespace,
+                    author: $safeAuthor,
+                    description: $safeDesc,
+                    version: $safeVersion,
+                    matches: $safeMatches,
+                    excludes: $safeExcludes,
+                    grant: $safeGrants,
+                    'run-at': $safeRunAt,
+                    runAt: $safeRunAt
+                  },
+                  scriptMetaStr: $safeRawMeta,
+                  scriptHandler: 'Tampermonkey',
+                  version: '5.0'
                 };
                 var unsafeWindow = window;
+
+                var __sraNotifyListeners = function(key, oldVal, newVal, remote) {
+                  var map = window.__sraGmValListeners[__sraScriptId];
+                  if (!map) return;
+                  Object.keys(map).forEach(function(lid) {
+                    var item = map[lid];
+                    if (item && item.key === key) {
+                      try { item.cb(key, oldVal, newVal, !!remote); } catch (_) {}
+                    }
+                  });
+                };
+
                 var GM_getValue = function(k, def) {
                   try {
                     if (window.AUBrowserGM) {
@@ -262,16 +548,22 @@ object UserscriptManager {
                 };
                 var GM_setValue = function(k, v) {
                   try {
+                    var key = String(k);
+                    var oldVal = GM_getValue(key, undefined);
                     if (window.AUBrowserGM) {
-                      window.AUBrowserGM.setValue(__sraScriptId, String(k), JSON.stringify(v));
+                      window.AUBrowserGM.setValue(__sraScriptId, key, JSON.stringify(v));
                     }
+                    __sraNotifyListeners(key, oldVal, v, false);
                   } catch (_) {}
                 };
                 var GM_deleteValue = function(k) {
                   try {
+                    var key = String(k);
+                    var oldVal = GM_getValue(key, undefined);
                     if (window.AUBrowserGM) {
-                      window.AUBrowserGM.deleteValue(__sraScriptId, String(k));
+                      window.AUBrowserGM.deleteValue(__sraScriptId, key);
                     }
+                    __sraNotifyListeners(key, oldVal, undefined, false);
                   } catch (_) {}
                 };
                 var GM_listValues = function() {
@@ -282,12 +574,125 @@ object UserscriptManager {
                   } catch (_) {}
                   return [];
                 };
+                var GM_addValueChangeListener = function(key, cb) {
+                  if (typeof cb !== 'function') return 0;
+                  var id = window.__sraGmMenuSeq++;
+                  if (!window.__sraGmValListeners[__sraScriptId]) {
+                    window.__sraGmValListeners[__sraScriptId] = {};
+                  }
+                  window.__sraGmValListeners[__sraScriptId][id] = { key: String(key), cb: cb };
+                  return id;
+                };
+                var GM_removeValueChangeListener = function(id) {
+                  if (window.__sraGmValListeners[__sraScriptId]) {
+                    delete window.__sraGmValListeners[__sraScriptId][id];
+                  }
+                };
+                var GM_addStyle = function(css) {
+                  try {
+                    var style = document.createElement('style');
+                    style.setAttribute('data-userscript', __sraScriptId);
+                    style.textContent = String(css || '');
+                    var append = function() {
+                      var parent = document.head || document.documentElement || document.body;
+                      if (parent) parent.appendChild(style);
+                    };
+                    if (document.head || document.documentElement) {
+                      append();
+                    } else {
+                      document.addEventListener('DOMContentLoaded', append, { once: true });
+                    }
+                    return style;
+                  } catch (_) { return null; }
+                };
                 var GM_setClipboard = function(text) {
                   try {
                     if (window.AUBrowserGM) {
                       window.AUBrowserGM.setClipboard(String(text));
+                    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                      navigator.clipboard.writeText(String(text)).catch(function(){});
                     }
                   } catch (_) {}
+                };
+                var GM_notification = function(arg1, title, image, onClick) {
+                  try {
+                    var msg = (typeof arg1 === 'object' && arg1 !== null) ? (arg1.text || arg1.title || '') : String(arg1 || '');
+                    var t = (typeof arg1 === 'object' && arg1 !== null) ? (arg1.title || '') : String(title || '');
+                    if (window.AUBrowserGM && window.AUBrowserGM.showNotification) {
+                      window.AUBrowserGM.showNotification(t, msg);
+                    }
+                  } catch (_) {}
+                };
+                var GM_openInTab = function(url) {
+                  try { return window.open(String(url), '_blank'); } catch (_) { return null; }
+                };
+                var GM_registerMenuCommand = function() { return window.__sraGmMenuSeq++; };
+                var GM_unregisterMenuCommand = function() {};
+                var GM_getResourceText = function() { return ''; };
+                var GM_getResourceURL = function() { return ''; };
+                var GM_xmlhttpRequest = function(details) {
+                  if (!details || !details.url) return { abort: function() {} };
+                  var reqId = 'xhr_' + (window.__sraGmXhrSeq++);
+                  var aborted = false;
+                  window.__sraGmCbs[reqId] = function(eventType, resp) {
+                    if (aborted) return;
+                    if (resp && resp.responseType === 'json' && typeof resp.responseText === 'string') {
+                      try { resp.response = JSON.parse(resp.responseText); } catch (_) { resp.response = null; }
+                    } else if (resp) {
+                      resp.response = resp.responseText;
+                    }
+                    if (eventType === 'load' && typeof details.onload === 'function') {
+                      details.onload(resp);
+                    } else if (eventType === 'error' && typeof details.onerror === 'function') {
+                      details.onerror(resp);
+                    } else if (eventType === 'timeout' && typeof details.ontimeout === 'function') {
+                      details.ontimeout(resp);
+                    }
+                    if (typeof details.onloadend === 'function') {
+                      details.onloadend(resp);
+                    }
+                    delete window.__sraGmCbs[reqId];
+                  };
+                  try {
+                    if (window.AUBrowserGM && window.AUBrowserGM.xhr) {
+                      var payload = JSON.stringify({
+                        url: String(details.url),
+                        method: String(details.method || 'GET').toUpperCase(),
+                        headers: details.headers || {},
+                        data: details.data !== undefined && details.data !== null ? String(details.data) : null,
+                        timeout: Number(details.timeout || 20000),
+                        responseType: String(details.responseType || 'text')
+                      });
+                      window.AUBrowserGM.xhr(reqId, payload);
+                    } else {
+                      fetch(details.url, {
+                        method: details.method || 'GET',
+                        headers: details.headers || {},
+                        body: (details.method && details.method.toUpperCase() !== 'GET' && details.method.toUpperCase() !== 'HEAD') ? details.data : undefined
+                      }).then(function(r) {
+                        return r.text().then(function(txt) {
+                          window.__sraGmCbs[reqId] && window.__sraGmCbs[reqId]('load', {
+                            status: r.status,
+                            statusText: r.statusText,
+                            responseText: txt,
+                            responseType: details.responseType || 'text',
+                            finalUrl: r.url
+                          });
+                        });
+                      }).catch(function(err) {
+                        window.__sraGmCbs[reqId] && window.__sraGmCbs[reqId]('error', {
+                          status: 0,
+                          statusText: String(err),
+                          responseText: ''
+                        });
+                      });
+                    }
+                  } catch (e) {
+                    if (window.__sraGmCbs[reqId]) {
+                      window.__sraGmCbs[reqId]('error', { status: 0, statusText: String(e), responseText: '' });
+                    }
+                  }
+                  return { abort: function() { aborted = true; delete window.__sraGmCbs[reqId]; } };
                 };
                 var GM_log = function() {
                   try { console.log.apply(console, ['[Userscript:' + $safeName + ']'].concat([].slice.call(arguments))); } catch (_) {}
@@ -298,25 +703,40 @@ object UserscriptManager {
                   setValue: function(k, v) { GM_setValue(k, v); return Promise.resolve(); },
                   deleteValue: function(k) { GM_deleteValue(k); return Promise.resolve(); },
                   listValues: function() { return Promise.resolve(GM_listValues()); },
-                  setClipboard: function(t) { GM_setClipboard(t); }
+                  addStyle: function(c) { return Promise.resolve(GM_addStyle(c)); },
+                  setClipboard: function(t) { GM_setClipboard(t); return Promise.resolve(); },
+                  notification: function(a, b, c, d) { GM_notification(a, b, c, d); return Promise.resolve(); },
+                  openInTab: function(u) { return GM_openInTab(u); },
+                  registerMenuCommand: function(n, f) { return GM_registerMenuCommand(n, f); },
+                  getResourceText: function(n) { return Promise.resolve(GM_getResourceText(n)); },
+                  getResourceUrl: function(n) { return Promise.resolve(GM_getResourceURL(n)); },
+                  xmlHttpRequest: function(d) { return GM_xmlhttpRequest(d); }
                 };
-                if (!window[__sraGuardKey]) {
-                  window[__sraGuardKey] = true;
-                  ${script.code}
-                }
+
+                var __sraExec = function() {
+                  try {
+                    $userCode
+                  } catch (__sraInnerErr) {
+                    console.error('[Userscript Error: ' + $safeName + ']', __sraInnerErr);
+                    return '__SRA_ERR__:' + String(__sraInnerErr);
+                  }
+                };
+                $runnerExpr
               } catch (__sraErr) {
                 console.error('[Userscript Error: ' + $safeName + ']', __sraErr);
+                return '__SRA_ERR__:' + String(__sraErr);
               }
             })();
         """.trimIndent()
     }
 
     /**
-     * JS bridge exposed as `window.AUBrowserGM` for persistent userscript storage & clipboard access.
+     * JS bridge exposed as `window.AUBrowserGM` for persistent userscript storage,
+     * clipboard access, notifications, and cross-origin `GM_xmlhttpRequest`.
      */
-    class JsBridge(private val context: Context) {
-        private val appContext = context.applicationContext
-        private val mainHandler = Handler(Looper.getMainLooper())
+    class JsBridge(private val webView: WebView) {
+        private val appContext = webView.context.applicationContext
+        private val webViewRef = WeakReference(webView)
 
         private fun prefsFor(scriptId: String) =
             appContext.getSharedPreferences(GM_PREFS_PREFIX + scriptId.hashCode(), Context.MODE_PRIVATE)
@@ -348,6 +768,105 @@ object UserscriptManager {
                 runCatching {
                     val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Userscript", text))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun showNotification(title: String, message: String) {
+            val text = listOf(title, message).filter { it.isNotBlank() }.joinToString(": ")
+            if (text.isBlank()) return
+            mainHandler.post {
+                runCatching {
+                    Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun xhr(reqId: String, payloadJson: String) {
+            xhrExecutor.execute {
+                val respObj = JSONObject()
+                var eventType = "error"
+                try {
+                    val payload = JSONObject(payloadJson)
+                    val targetUrl = payload.optString("url", "").trim()
+                    if (!targetUrl.startsWith("http://", ignoreCase = true) &&
+                        !targetUrl.startsWith("https://", ignoreCase = true)
+                    ) {
+                        respObj.put("status", 0)
+                        respObj.put("statusText", "Unsupported URL scheme")
+                        respObj.put("responseText", "")
+                    } else {
+                        val method = payload.optString("method", "GET").uppercase()
+                        val data = if (payload.isNull("data")) null else payload.optString("data")
+                        val responseType = payload.optString("responseType", "text")
+                        val timeoutMs = payload.optLong("timeout", 20000L).coerceIn(1000L, 60000L)
+
+                        val headersJson = payload.optJSONObject("headers")
+                        var contentType = "text/plain; charset=utf-8"
+                        val requestBuilder = Request.Builder().url(targetUrl)
+                        if (headersJson != null) {
+                            val keys = headersJson.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = headersJson.optString(k, "")
+                                if (k.equals("Content-Type", ignoreCase = true) && v.isNotBlank()) {
+                                    contentType = v
+                                }
+                                if (v.isNotEmpty()) {
+                                    requestBuilder.header(k, v)
+                                }
+                            }
+                        }
+
+                        val body = when (method) {
+                            "GET", "HEAD" -> null
+                            else -> (data ?: "").toRequestBody(contentType.toMediaTypeOrNull())
+                        }
+                        requestBuilder.method(method, body)
+
+                        val client = if (timeoutMs != 30000L) {
+                            okHttpClient.newBuilder()
+                                .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                                .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                                .build()
+                        } else {
+                            okHttpClient
+                        }
+
+                        client.newCall(requestBuilder.build()).execute().use { response ->
+                            val respHeaders = StringBuilder()
+                            for ((name, value) in response.headers) {
+                                respHeaders.append(name).append(": ").append(value).append("\r\n")
+                            }
+                            respObj.put("status", response.code)
+                            respObj.put("statusText", response.message)
+                            respObj.put("responseText", response.body?.string().orEmpty())
+                            respObj.put("responseHeaders", respHeaders.toString())
+                            respObj.put("responseType", responseType)
+                            respObj.put("finalUrl", response.request.url.toString())
+                            eventType = "load"
+                        }
+                    }
+                } catch (e: java.net.SocketTimeoutException) {
+                    eventType = "timeout"
+                    respObj.put("status", 0)
+                    respObj.put("statusText", e.message ?: "Timeout")
+                    respObj.put("responseText", "")
+                } catch (e: Exception) {
+                    eventType = "error"
+                    respObj.put("status", 0)
+                    respObj.put("statusText", e.message ?: "Request failed")
+                    respObj.put("responseText", "")
+                }
+
+                val safeReqId = JSONObject.quote(reqId)
+                val safeEvent = JSONObject.quote(eventType)
+                val callbackJs =
+                    "(function(){try{var f=window.__sraGmCbs&&window.__sraGmCbs[$safeReqId];if(f)f($safeEvent,$respObj);}catch(_){}})();"
+                mainHandler.post {
+                    webViewRef.get()?.evaluateJavascript(callbackJs, null)
                 }
             }
         }

@@ -56,10 +56,14 @@ import de.baumann.browser.view.NinjaWebView;
 
 public class NinjaWebViewClient extends WebViewClient {
 
+    private static final java.util.concurrent.ExecutorService BG_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private final NinjaWebView ninjaWebView;
     private final Context context;
     private final SharedPreferences sp;
     private final AdBlock adBlock;
+    private final ProfileList profileList;
 
     private View errorLayout;
     private ImageView errorIcon;
@@ -82,6 +86,7 @@ public class NinjaWebViewClient extends WebViewClient {
         this.context = ninjaWebView.getContext();
         this.sp = PreferenceManager.getDefaultSharedPreferences(context);
         this.adBlock = new AdBlock(context);
+        this.profileList = new ProfileList(context);
     }
 
     @Override
@@ -93,7 +98,6 @@ public class NinjaWebViewClient extends WebViewClient {
 
     public boolean isReaderUiEnabledForUrl(android.content.Context context, String url) {
         if (url == null) return false;
-        ProfileList profileList = new ProfileList(context);
         String activeProfile = sp.getString("profile", "profileStandard");
         if (profileList.isWhite(url)) {
             activeProfile = HelperUtils.domain(url);
@@ -123,6 +127,7 @@ public class NinjaWebViewClient extends WebViewClient {
 
         hideNativeErrorOverlay(view);
         TrackingUtils.FingerprintProtector.injectFallback(view, ninjaWebView.isFingerPrintProtection());
+        TrackingUtils.WebRtcBlocker.injectFallback(view);
         TrackingUtils.DrmWorkaround.injectFallback(view, url);
 
         super.onPageStarted(view, url, favicon);
@@ -136,11 +141,13 @@ public class NinjaWebViewClient extends WebViewClient {
 
         tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.registerActiveWebView(view);
         tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.updateActiveUrl(url);
-        String langScript = tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.buildNavigatorOverrideScript(context);
-        if (langScript != null) {
-            view.evaluateJavascript(langScript, null);
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            String langScript = tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.buildNavigatorOverrideScript(context);
+            if (langScript != null) {
+                view.evaluateJavascript(langScript, null);
+            }
+            tech.xvanturing.freeproxy.browser.UserscriptManager.injectMatchingScripts(view, url, "document-start");
         }
-        tech.xvanturing.freeproxy.browser.UserscriptManager.injectMatchingScripts(view, url, "document-start");
     }
 
     @Override
@@ -150,7 +157,12 @@ public class NinjaWebViewClient extends WebViewClient {
         if (ninjaWebView.isForeground()) ninjaWebView.invalidate();
         else ninjaWebView.postInvalidate();
 
-        CookieManager.getInstance().flush();
+        BG_EXECUTOR.execute(() -> {
+            try {
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {
+            }
+        });
         if (!"about:blank".equals(url)) {
             sp.edit().putString("mCurrentUrl", url).apply();
         }
@@ -160,13 +172,20 @@ public class NinjaWebViewClient extends WebViewClient {
         }
 
         if (ninjaWebView.isHistory() && !"about:blank".equals(url)) {
-            RecordAction action = new RecordAction(context);
-            action.open(true);
-            if (action.checkUrl(ReaderUtils.stripReaderTag(url), RecordUnit.TABLE_HISTORY)) {
-                action.deleteURL(ReaderUtils.stripReaderTag(url), RecordUnit.TABLE_HISTORY);
-            }
-            action.addHistory(new Record(ninjaWebView.getTitle(), ReaderUtils.stripReaderTag(url), System.currentTimeMillis(), 0));
-            action.close();
+            final String title = ninjaWebView.getTitle();
+            final String cleanUrl = ReaderUtils.stripReaderTag(url);
+            BG_EXECUTOR.execute(() -> {
+                try {
+                    RecordAction action = new RecordAction(context);
+                    action.open(true);
+                    if (action.checkUrl(cleanUrl, RecordUnit.TABLE_HISTORY)) {
+                        action.deleteURL(cleanUrl, RecordUnit.TABLE_HISTORY);
+                    }
+                    action.addHistory(new Record(title, cleanUrl, System.currentTimeMillis(), 0));
+                    action.close();
+                } catch (Exception ignored) {
+                }
+            });
         }
 
         String profile = NinjaWebView.getProfile();
@@ -192,9 +211,11 @@ public class NinjaWebViewClient extends WebViewClient {
 
         tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.registerActiveWebView(view);
         tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.updateActiveUrl(url);
-        String langScriptEnd = tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.buildNavigatorOverrideScript(context);
-        if (langScriptEnd != null) {
-            view.evaluateJavascript(langScriptEnd, null);
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            String langScriptEnd = tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.buildNavigatorOverrideScript(context);
+            if (langScriptEnd != null) {
+                view.evaluateJavascript(langScriptEnd, null);
+            }
         }
         tech.xvanturing.freeproxy.browser.UserscriptManager.injectMatchingScripts(view, url, "document-end");
     }
@@ -232,12 +253,7 @@ public class NinjaWebViewClient extends WebViewClient {
                 ninjaWebView.loadUrl(cleanUrl);
                 return true;
             }
-            // 3. Bei normalen GET-Links die eigenen Request-Header (inkl. leerem X-Requested-With) mitgeben
-            if ("GET".equalsIgnoreCase(request.getMethod())) {
-                view.loadUrl(url, ninjaWebView.getRequestHeaders());
-                return true;
-            }
-            // POST-Requests oder Iframes lädt die WebView direkt selbst
+            // Let Chromium handle normal GET/POST navigation natively for speed, Referer, and bfcache.
             return false;
         }
 
@@ -284,7 +300,7 @@ public class NinjaWebViewClient extends WebViewClient {
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         String url = request.getUrl().toString();
 
-        if (ninjaWebView.isAdBlock() && adBlock.isAd(url)) {
+        if (ninjaWebView.isAdBlock() && (url.startsWith("http://") || url.startsWith("https://")) && adBlock.isAd(url)) {
             return new WebResourceResponse(
                     "text/plain",
                     "UTF-8",

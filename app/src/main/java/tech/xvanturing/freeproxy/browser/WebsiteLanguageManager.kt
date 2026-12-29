@@ -119,6 +119,29 @@ object WebsiteLanguageManager {
         return lang.acceptLanguage
     }
 
+    private val languageHandlers = java.util.WeakHashMap<android.webkit.WebView, androidx.webkit.ScriptHandler>()
+
+    @JvmStatic
+    fun syncDocumentStartScript(webView: android.webkit.WebView) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            return
+        }
+        val script = buildNavigatorOverrideScript(webView.context)
+        synchronized(languageHandlers) {
+            languageHandlers.remove(webView)?.let { runCatching { it.remove() } }
+            if (script != null) {
+                runCatching {
+                    val handler = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                        webView,
+                        script,
+                        setOf("*"),
+                    )
+                    languageHandlers[webView] = handler
+                }
+            }
+        }
+    }
+
     /**
      * Builds JS snippet overriding `navigator.language`, `navigator.languages`, and `Intl` default locale
      * so JavaScript-driven websites respect the selected website language without changing the app UI.

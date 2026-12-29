@@ -249,12 +249,9 @@ object BrowserRuntimeBridge {
         mainHandler.post {
             runCatching {
                 val url = wv.url
-                if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
-                    if (wv is de.baumann.browser.view.NinjaWebView) {
-                        wv.loadUrl(url, wv.requestHeaders)
-                    } else {
-                        wv.reload()
-                    }
+                if (wv is de.baumann.browser.view.NinjaWebView) {
+                    wv.initPreferences(url)
+                    wv.reload()
                 } else {
                     wv.reload()
                 }

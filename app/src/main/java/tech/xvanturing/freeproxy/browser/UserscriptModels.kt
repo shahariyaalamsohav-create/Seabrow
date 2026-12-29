@@ -14,6 +14,11 @@ data class Userscript(
     val code: String,
     val enabled: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis(),
+    val namespace: String = "",
+    val author: String = "",
+    val grants: List<String> = emptyList(),
+    val noFrames: Boolean = false,
+    val rawMeta: String = "",
 )
 
 data class ParsedUserscriptMeta(
@@ -23,4 +28,9 @@ data class ParsedUserscriptMeta(
     val matches: List<String>,
     val excludes: List<String>,
     val runAt: String,
+    val namespace: String = "",
+    val author: String = "",
+    val grants: List<String> = emptyList(),
+    val noFrames: Boolean = false,
+    val rawMeta: String = "",
 )

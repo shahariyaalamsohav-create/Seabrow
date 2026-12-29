@@ -264,159 +264,9 @@ public class TrackingUtils {
             (function() {
                 if (window.__fossFpProtected) return;
                 window.__fossFpProtected = true;
-
-                const maskNative = (fn, name) => {
-                    try {
-                        const nativeStr = `function ${name || fn.name || ''}() { [native code] }`;
-                        Object.defineProperty(fn, 'toString', {
-                            value: () => nativeStr,
-                            writable: false,
-                            configurable: true
-                        });
-                    } catch (e) {}
-                    return fn;
-                };
-
-                const blockedRtc = maskNative(function() {
-                    throw new DOMException("WebRTC is disabled for privacy.", "NotSupportedError");
-                }, 'RTCPeerConnection');
-
-                ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection'].forEach(rtc => {
-                    if (window[rtc]) {
-                        try { Object.defineProperty(window, rtc, { value: blockedRtc, writable: false }); } catch (e) {}
-                    }
-                });
-
-                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-                    try {
-                        Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', {
-                            value: maskNative(() => Promise.resolve([]), 'enumerateDevices'),
-                            writable: false
-                        });
-                    } catch (e) {}
-                }
-
-                const shift = {
-                    r: (Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? -1 : 1),
-                    g: (Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? -1 : 1),
-                    b: (Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? -1 : 1)
-                };
-                const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-                const origToBlob = HTMLCanvasElement.prototype.toBlob;
-                const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-
-                const applyNoise = (data) => {
-                    for (let i = 0; i < data.length; i += 4) {
-                        if (data[i + 3] > 0) {
-                            data[i] = Math.min(255, Math.max(0, data[i] + shift.r));
-                            data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + shift.g));
-                            data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + shift.b));
-                        }
-                    }
-                };
-
-                const getNoisifiedCanvas = function(sourceCanvas) {
-                    const { width, height } = sourceCanvas;
-                    if (!width || !height || width >= 1000 || height >= 1000) return sourceCanvas;
-                    try {
-                        const copy = document.createElement('canvas');
-                        copy.width = width;
-                        copy.height = height;
-                        const ctx = copy.getContext('2d');
-                        if (!ctx) return sourceCanvas;
-                        ctx.drawImage(sourceCanvas, 0, 0);
-                        const imgData = origGetImageData.call(ctx, 0, 0, width, height);
-                        applyNoise(imgData.data);
-                        ctx.putImageData(imgData, 0, 0);
-                        return copy;
-                    } catch (e) {
-                        return sourceCanvas;
-                    }
-                };
-
-                Object.defineProperty(HTMLCanvasElement.prototype, 'toDataURL', {
-                    value: maskNative(function() { return origToDataURL.apply(getNoisifiedCanvas(this), arguments); }, 'toDataURL')
-                });
-                Object.defineProperty(HTMLCanvasElement.prototype, 'toBlob', {
-                    value: maskNative(function() { return origToBlob.apply(getNoisifiedCanvas(this), arguments); }, 'toBlob')
-                });
-                Object.defineProperty(CanvasRenderingContext2D.prototype, 'getImageData', {
-                    value: maskNative(function() {
-                        const imgData = origGetImageData.apply(this, arguments);
-                        applyNoise(imgData.data);
-                        return imgData;
-                    }, 'getImageData')
-                });
-
-                const spoofWebGL = target => {
-                    if (!target) return;
-                    const origParam = target.prototype.getParameter;
-                    target.prototype.getParameter = maskNative(function(p) {
-                        if (p === 37445) return "Google Inc. (ARM)";
-                        if (p === 37446) return "ANGLE (ARM, Mali-G78, OpenGL ES 3.2)";
-                        return origParam.apply(this, arguments);
-                    }, 'getParameter');
-
-                    const origReadPixels = target.prototype.readPixels;
-                    target.prototype.readPixels = maskNative(function() {
-                        origReadPixels.apply(this, arguments);
-                        const pixels = arguments[6];
-                        if (pixels && pixels instanceof Uint8Array && pixels.length > 0) {
-                            for (let i = 0; i < pixels.length; i += 16) {
-                                pixels[i] = Math.min(255, Math.max(0, pixels[i] + shift.r));
-                            }
-                        }
-                    }, 'readPixels');
-                };
-                spoofWebGL(window.WebGLRenderingContext);
-                spoofWebGL(window.WebGL2RenderingContext);
-
-                if (window.AudioBuffer) {
-                    const origGetChannelData = AudioBuffer.prototype.getChannelData;
-                    AudioBuffer.prototype.getChannelData = maskNative(function() {
-                        const res = origGetChannelData.apply(this, arguments);
-                        if (res && res.length > 0 && !res.__fpNoised) {
-                            res.__fpNoised = true;
-                            for (let i = 0; i < res.length; i += 100) {
-                                res[i] += (Math.random() - 0.5) * 0.0000001;
-                            }
-                        }
-                        return res;
-                    }, 'getChannelData');
-                }
-
-                const roundTo10 = val => Math.round(val / 10) * 10;
-                const origWidth = window.screen.width;
-                const origHeight = window.screen.height;
-                [['width', roundTo10(origWidth)], ['availWidth', roundTo10(origWidth)],
-                 ['height', roundTo10(origHeight)], ['availHeight', roundTo10(origHeight)],
-                 ['colorDepth', 24]].forEach(([k, v]) => {
-                    try { Object.defineProperty(window.screen, k, { get: () => v }); } catch (e) {}
-                });
-
-                try { Object.defineProperty(navigator, 'deviceMemory', { get: () => 4 }); } catch (e) {}
-                try { Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 4 }); } catch (e) {}
-
-                if (navigator.getBattery) {
-                    const fakeBattery = {
-                        charging: true,
-                        chargingTime: 0,
-                        dischargingTime: Infinity,
-                        level: 1.0,
-                        addEventListener: () => {},
-                        removeEventListener: () => {}
-                    };
-                    try {
-                        Object.defineProperty(navigator, 'getBattery', {
-                            value: maskNative(() => Promise.resolve(fakeBattery), 'getBattery')
-                        });
-                    } catch (e) {}
-                }
-
-                try { Object.defineProperty(navigator, 'sendBeacon', { value: maskNative(() => true, 'sendBeacon') }); } catch (e) {}
-                try { Object.defineProperty(navigator, 'globalPrivacyControl', { get: () => true }); } catch (e) {}
-                try { Object.defineProperty(navigator, 'doNotTrack', { get: () => "1" }); } catch (e) {}
-                try { Object.defineProperty(window, 'doNotTrack', { get: () => "1" }); } catch (e) {}
+                try { Object.defineProperty(navigator, 'globalPrivacyControl', { get: () => true, configurable: true }); } catch (e) {}
+                try { Object.defineProperty(navigator, 'doNotTrack', { get: () => "1", configurable: true }); } catch (e) {}
+                try { Object.defineProperty(window, 'doNotTrack', { get: () => "1", configurable: true }); } catch (e) {}
             })();
         """;
 
@@ -440,6 +290,62 @@ public class TrackingUtils {
         public static void injectFallback(@NonNull WebView view, boolean enabled) {
             if (enabled && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 view.evaluateJavascript(FP_PROTECTION_JS, null);
+            }
+        }
+    }
+
+    public static class WebRtcBlocker {
+
+        private static final WeakHashMap<WebView, ScriptHandler> ACTIVE_HANDLERS = new WeakHashMap<>();
+
+        private static final String WEBRTC_BLOCK_JS = """
+            (function() {
+                if (window.__sraWebRtcDisabled) return;
+                window.__sraWebRtcDisabled = true;
+
+                const disabledCtor = function() {
+                    throw new DOMException("WebRTC is disabled.", "NotSupportedError");
+                };
+
+                ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel'].forEach(api => {
+                    if (window[api]) {
+                        try {
+                            Object.defineProperty(window, api, {
+                                value: disabledCtor,
+                                writable: false,
+                                configurable: false
+                            });
+                        } catch (e) {
+                            try { window[api] = undefined; } catch (ignored) {}
+                        }
+                    }
+                });
+
+                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                    try {
+                        Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', {
+                            value: () => Promise.resolve([]),
+                            writable: false,
+                            configurable: false
+                        });
+                    } catch (e) {}
+                }
+            })();
+        """;
+
+        public static void setup(@NonNull WebView view) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                return;
+            }
+            if (!ACTIVE_HANDLERS.containsKey(view)) {
+                ScriptHandler handler = WebViewCompat.addDocumentStartJavaScript(view, WEBRTC_BLOCK_JS, Set.of("*"));
+                ACTIVE_HANDLERS.put(view, handler);
+            }
+        }
+
+        public static void injectFallback(@NonNull WebView view) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                view.evaluateJavascript(WEBRTC_BLOCK_JS, null);
             }
         }
     }

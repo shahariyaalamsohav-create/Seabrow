@@ -106,7 +106,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         String currentProfile = sp.getString("profile", "profileStandard");
         this.context = context;
         this.foreground = false;
-        this.fingerPrintProtection = sp.getBoolean(currentProfile + "_fingerPrintProtection", true);
+        this.fingerPrintProtection = sp.getBoolean(currentProfile + "_fingerPrintProtection", false);
         this.history = sp.getBoolean(currentProfile + "_history", true);
         this.adBlock = sp.getBoolean(currentProfile + "_adBlock", false);
         this.javaScript = sp.getBoolean(currentProfile + "_javascript", true);
@@ -123,24 +123,13 @@ public class NinjaWebView extends WebView implements AlbumController {
         initWebView();
     }
 
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     private synchronized void initWebView() {
         setWebViewClient(webViewClient);
         setWebChromeClient(webChromeClient);
         setDownloadListener(downloadListener);
-    }
-
-
-    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
-    public synchronized void initPreferences(String url) {
-
-        setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
-        // Aktualisiert den Fingerprinting-Schutz bei jedem Laden der Einstellungen/Profile
-        TrackingUtils.FingerprintProtector.updateWebViewProtection(this, isFingerPrintProtection());
-        // Der DRM-Workaround wird einmalig eingerichtet und bleibt immer aktiv
-        if (!isProtectionSetup) {
-            TrackingUtils.DrmWorkaround.setup(this);
-            isProtectionSetup = true;
-        }
+        setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        initScrollbars();
 
         WebSettings webSettings = getSettings();
         webSettings.setDefaultTextEncodingName("utf-8");
@@ -150,15 +139,48 @@ public class NinjaWebView extends WebView implements AlbumController {
         webSettings.setDisplayZoomControls(false);
         webSettings.setSupportMultipleWindows(true);
         webSettings.setAllowFileAccess(true);
-        webSettings.setTextZoom(Integer.parseInt(Objects.requireNonNull(sp.getString("sp_fontSize", "100"))));
         webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        webSettings.setOffscreenPreRaster(true);
+        webSettings.setJavaScriptEnabled(true);
+        webSettings.setDomStorageEnabled(true);
 
-        initScrollbars();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webSettings, Collections.emptySet());
+        }
+
+        // Register JS interfaces once per WebView instead of on every page load.
+        this.addJavascriptInterface(new WebAppInterface(context), "AndroidInterface");
+        this.addJavascriptInterface(new tech.xvanturing.freeproxy.browser.UserscriptManager.JsBridge(this), "AUBrowserGM");
+
+        tech.xvanturing.freeproxy.browser.BrowserRuntimeBridge.registerActiveWebView(this);
+        TrackingUtils.WebRtcBlocker.setup(this);
+        tech.xvanturing.freeproxy.browser.UserscriptManager.syncDocumentStartScripts(this);
+        tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.syncDocumentStartScript(this);
+    }
+
+
+    @SuppressLint("SetJavaScriptEnabled")
+    public synchronized void initPreferences(String url) {
+
+        setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
+
+        if (!isProtectionSetup) {
+            TrackingUtils.DrmWorkaround.setup(this);
+            isProtectionSetup = true;
+        }
+
+        WebSettings webSettings = getSettings();
+        try {
+            webSettings.setTextZoom(Integer.parseInt(Objects.requireNonNull(sp.getString("sp_fontSize", "100"))));
+        } catch (NumberFormatException ignored) {
+            webSettings.setTextZoom(100);
+        }
 
         profile = sp.getString("profile", "profileStandard");
         String profileOriginal = profile;
 
-        if (profileList.isWhite(url)) {
+        if (profileList != null && profileList.isWhite(url)) {
             profile = HelperUtils.domain(url);
         }
 
@@ -168,21 +190,32 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         configureUserAgentAndViewport(webSettings);
 
-        webSettings.setDomStorageEnabled(sp.getBoolean(profile + "_dom", true));
-        webSettings.setMediaPlaybackRequiresUserGesture(sp.getBoolean(profile + "_saveData", true));
-        webSettings.setBlockNetworkImage(!sp.getBoolean(profile + "_images", true));
-        webSettings.setGeolocationEnabled(sp.getBoolean(profile + "_location", false));
-        webSettings.setJavaScriptEnabled(sp.getBoolean(profile + "_javascript", true));
-        webSettings.setJavaScriptCanOpenWindowsAutomatically(sp.getBoolean(profile + "_javascriptPopUp", false));
+        boolean domEnabled = sp.getBoolean(profile + "_dom", true);
+        boolean saveDataEnabled = sp.getBoolean(profile + "_saveData", false);
+        boolean imagesEnabled = sp.getBoolean(profile + "_images", true);
+        boolean locationEnabled = sp.getBoolean(profile + "_location", false);
+        boolean jsEnabled = sp.getBoolean(profile + "_javascript", true);
+        boolean jsPopupEnabled = sp.getBoolean(profile + "_javascriptPopUp", false);
 
-        fingerPrintProtection = sp.getBoolean(profile + "_fingerPrintProtection", true);
+        webSettings.setDomStorageEnabled(domEnabled);
+        webSettings.setMediaPlaybackRequiresUserGesture(saveDataEnabled);
+        webSettings.setBlockNetworkImage(!imagesEnabled);
+        webSettings.setGeolocationEnabled(locationEnabled);
+        webSettings.setJavaScriptEnabled(jsEnabled);
+        webSettings.setJavaScriptCanOpenWindowsAutomatically(jsPopupEnabled);
+
+        fingerPrintProtection = sp.getBoolean(profile + "_fingerPrintProtection", false);
         history = sp.getBoolean(profile + "_saveHistory", true);
         adBlock = sp.getBoolean(profile + "_adBlock", true);
-        javaScript = sp.getBoolean(profile + "_javascript", true);
-        saveData = sp.getBoolean(profile + "_saveData", true);
+        javaScript = jsEnabled;
+        saveData = saveDataEnabled;
         camera = sp.getBoolean(profile + "_camera", false);
         micro = sp.getBoolean(profile + "_microphone", false);
-        location = sp.getBoolean(profile + "_location", false);
+        location = locationEnabled;
+
+        TrackingUtils.FingerprintProtector.updateWebViewProtection(this, fingerPrintProtection);
+        tech.xvanturing.freeproxy.browser.UserscriptManager.syncDocumentStartScripts(this);
+        tech.xvanturing.freeproxy.browser.WebsiteLanguageManager.syncDocumentStartScript(this);
 
         try {
             CookieManager manager = CookieManager.getInstance();
@@ -192,8 +225,6 @@ public class NinjaWebView extends WebView implements AlbumController {
             Log.i(TAG, "Error loading cookies: " + e);
         }
 
-        this.addJavascriptInterface(new WebAppInterface(context), "AndroidInterface");
-        this.addJavascriptInterface(new tech.xvanturing.freeproxy.browser.UserscriptManager.JsBridge(context), "AUBrowserGM");
         profile = profileOriginal;
     }
 
@@ -259,7 +290,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         action.close();
 
         sp.edit()
-                .putBoolean("profileStandard_saveData", true)
+                .putBoolean("profileStandard_saveData", false)
                 .putBoolean("profileStandard_images", true)
                 .putBoolean("profileStandard_adBlock", true)
                 .putBoolean("profileStandard_tracking", false)
@@ -283,12 +314,12 @@ public class NinjaWebView extends WebView implements AlbumController {
     public void setProfileChanged() {
         sp.edit()
                 .putString("profile", "profileChanged")
-                .putBoolean("profileChanged_saveData", sp.getBoolean("profileStandard_saveData", true))
+                .putBoolean("profileChanged_saveData", sp.getBoolean("profileStandard_saveData", false))
                 .putBoolean("profileChanged_images", sp.getBoolean("profileStandard_images", true))
                 .putBoolean("profileChanged_adBlock", sp.getBoolean("profileStandard_adBlock", true))
                 .putBoolean("profileChanged_tracking", sp.getBoolean("profileStandard_tracking", true))
                 .putBoolean("profileChanged_location", sp.getBoolean("profileStandard_location", false))
-                .putBoolean("profileChanged_fingerPrintProtection", sp.getBoolean("profileStandard_fingerPrintProtection", true))
+                .putBoolean("profileChanged_fingerPrintProtection", sp.getBoolean("profileStandard_fingerPrintProtection", false))
                 .putBoolean("profileChanged_cookies", sp.getBoolean("_cookies", false))
                 .putBoolean("profileChanged_cookiesThirdParty", sp.getBoolean("profileStandard_cookiesThirdParty", false))
                 .putBoolean("profileChanged_deny_cookie_banners", sp.getBoolean("profileStandard_deny_cookie_banners", false))
@@ -307,11 +338,15 @@ public class NinjaWebView extends WebView implements AlbumController {
     public synchronized HashMap<String, String> getRequestHeaders() {
 
         HashMap<String, String> requestHeaders = new HashMap<>();
-        requestHeaders.put("Sec-GPC", "1");
-        requestHeaders.put("X-Requested-With", "");
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            requestHeaders.put("X-Requested-With", "");
+        }
 
         profile = sp.getString("profile", "profileStandard");
-        if (sp.getBoolean(profile + "_saveData", true)) {
+        if (sp.getBoolean(profile + "_fingerPrintProtection", false)) {
+            requestHeaders.put("Sec-GPC", "1");
+        }
+        if (sp.getBoolean(profile + "_saveData", false)) {
             requestHeaders.put("Save-Data", "on");
         }
 
@@ -321,6 +356,15 @@ public class NinjaWebView extends WebView implements AlbumController {
         }
 
         return requestHeaders;
+    }
+
+    private void loadUrlFast(String url) {
+        HashMap<String, String> headers = getRequestHeaders();
+        if (headers.isEmpty()) {
+            super.loadUrl(url);
+        } else {
+            super.loadUrl(url, headers);
+        }
     }
 
     @Override
@@ -334,8 +378,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         this.setReaderMode();
         String currentUrl = this.getUrl();
 
-        if (currentUrl != null) {
-            profileList = new ProfileList(context);
+        if (currentUrl != null && profileList != null) {
             profile = sp.getString("profile", "profileStandard");
             if (profileList.isWhite(currentUrl)) {
                 profile = HelperUtils.domain(currentUrl);
@@ -343,11 +386,7 @@ public class NinjaWebView extends WebView implements AlbumController {
         }
 
         this.initPreferences(currentUrl);
-        if (currentUrl != null && (currentUrl.startsWith("http://") || currentUrl.startsWith("https://"))) {
-            super.loadUrl(currentUrl, getRequestHeaders());
-        } else {
-            super.reload();
-        }
+        super.reload();
     }
 
     @Override
@@ -380,9 +419,8 @@ public class NinjaWebView extends WebView implements AlbumController {
                 }
 
                 // 2. Falls die Ziel-URL ein eigenes Whitelist-Profil hat, dieses aktivieren
-                profileList = new ProfileList(context);
                 profile = sp.getString("profile", "profileStandard");
-                if (profileList.isWhite(targetUrl)) {
+                if (profileList != null && profileList.isWhite(targetUrl)) {
                     profile = HelperUtils.domain(targetUrl);
                 }
 
@@ -411,9 +449,8 @@ public class NinjaWebView extends WebView implements AlbumController {
 
         favicon = null;
 
-        profileList = new ProfileList(context);
         profile = sp.getString("profile", "profileStandard");
-        if (profileList.isWhite(urlToLoad)) {
+        if (profileList != null && profileList.isWhite(urlToLoad)) {
             profile = HelperUtils.domain(urlToLoad);
         }
 
@@ -435,13 +472,13 @@ public class NinjaWebView extends WebView implements AlbumController {
         if (BrowserActivity.isLocalNetworkUrl(wrappedUrl) && context instanceof BrowserActivity) {
             ((BrowserActivity) context).requestLocalNetworkPermission(isGranted -> {
                 if (isGranted) {
-                    super.loadUrl(wrappedUrl, getRequestHeaders());
+                    loadUrlFast(wrappedUrl);
                 }
             });
             return;
         }
 
-        super.loadUrl(wrappedUrl, getRequestHeaders());
+        loadUrlFast(wrappedUrl);
     }
 
     private void showHttpWarningDialog(String url) {
@@ -654,6 +691,7 @@ public class NinjaWebView extends WebView implements AlbumController {
 
     @Override
     public synchronized void destroy() {
+        tech.xvanturing.freeproxy.browser.UserscriptManager.clearWebViewHandlers(this);
         stopLoading();
         onPause();
         clearHistory();

@@ -98,10 +98,15 @@ fun UserscriptsScreen(onBack: () -> Unit) {
     ) { uri: Uri? ->
         if (uri != null) {
             runCatching {
+                val displayName = uri.lastPathSegment
+                    ?.substringAfterLast('/')
+                    ?.substringBeforeLast('.')
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Imported Script"
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     .orEmpty()
                 if (text.isNotBlank()) {
-                    val created = UserscriptManager.createFromRawCode(context, text, fallbackName = "Imported Script")
+                    val created = UserscriptManager.createFromRawCode(context, text, fallbackName = displayName)
                     Toast.makeText(context, "Imported: ${created.name}", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "Selected file is empty", Toast.LENGTH_SHORT).show()
@@ -232,7 +237,7 @@ fun UserscriptsScreen(onBack: () -> Unit) {
                             showEditor = true
                         },
                         onRunNow = {
-                            val wrapped = UserscriptManager.buildWrappedScript(script)
+                            val wrapped = UserscriptManager.buildWrappedScript(script, forceRun = true)
                             val ran = BrowserRuntimeBridge.runJsOnActiveWebView(wrapped)
                             Toast.makeText(
                                 context,
@@ -490,11 +495,16 @@ private fun UserscriptEditorDialog(
                                     description = meta.description.ifEmpty { initial?.description.orEmpty() },
                                     version = meta.version,
                                     matches = resolvedMatches,
-                                    excludes = meta.excludes,
+                                    excludes = meta.excludes.ifEmpty { initial?.excludes.orEmpty() },
                                     runAt = resolvedRunAt,
                                     code = code,
                                     enabled = initial?.enabled ?: true,
                                     updatedAt = System.currentTimeMillis(),
+                                    namespace = meta.namespace.ifEmpty { initial?.namespace.orEmpty() },
+                                    author = meta.author.ifEmpty { initial?.author.orEmpty() },
+                                    grants = meta.grants.ifEmpty { initial?.grants.orEmpty() },
+                                    noFrames = meta.noFrames,
+                                    rawMeta = meta.rawMeta.ifEmpty { initial?.rawMeta.orEmpty() },
                                 ),
                             )
                         },

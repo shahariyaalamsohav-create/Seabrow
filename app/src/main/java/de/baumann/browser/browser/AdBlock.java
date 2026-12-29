@@ -54,48 +54,56 @@ public class AdBlock {
         Context appContext = context.getApplicationContext();
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(appContext);
 
-        boolean isEnabled = false;
-        for (Map.Entry<String, ?> entry : sp.getAll().entrySet()) {
-            if (entry.getKey().endsWith("_adBlock") && entry.getValue() instanceof Boolean) {
-                if ((Boolean) entry.getValue()) {
-                    isEnabled = true;
-                    break;
-                }
-            }
-        }
-
-        if (!isEnabled) {
-            hosts = new HashSet<>();
+        String activeProfile = sp.getString("profile", "profileStandard");
+        boolean quickEnabled = sp.getBoolean(activeProfile + "_adBlock", true);
+        if (quickEnabled && !hosts.isEmpty()) {
             return;
         }
 
-        File file = new File(appContext.getFilesDir(), FILE_NAME);
-
-        if (!file.exists()) {
-            try {
-                AssetManager manager = appContext.getAssets();
-                try (InputStream in = manager.open(FILE_NAME);
-                     OutputStream out = new FileOutputStream(file)) {
-                    copyFile(in, out);
+        executor.execute(() -> {
+            boolean isEnabled = false;
+            for (Map.Entry<String, ?> entry : sp.getAll().entrySet()) {
+                if (entry.getKey().endsWith("_adBlock") && entry.getValue() instanceof Boolean) {
+                    if ((Boolean) entry.getValue()) {
+                        isEnabled = true;
+                        break;
+                    }
                 }
-                triggerHostsDownload(appContext, null);
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to copy asset file", e);
             }
-        }
 
-        Calendar time = Calendar.getInstance();
-        int days = sp.getBoolean("sp_savedata", false) ? -7 : -1;
-        time.add(Calendar.DAY_OF_YEAR, days);
+            if (!isEnabled) {
+                hosts = new HashSet<>();
+                return;
+            }
 
-        Date lastModified = new Date(file.lastModified());
-        if (lastModified.before(time.getTime()) || getHostsDate(appContext).isEmpty()) {
-            triggerHostsDownload(appContext, null);
-        }
+            File file = new File(appContext.getFilesDir(), FILE_NAME);
 
-        if (hosts.isEmpty() && !isLoading) {
-            loadHosts(appContext);
-        }
+            if (!file.exists()) {
+                try {
+                    AssetManager manager = appContext.getAssets();
+                    try (InputStream in = manager.open(FILE_NAME);
+                         OutputStream out = new FileOutputStream(file)) {
+                        copyFile(in, out);
+                    }
+                    downloadHosts(appContext, null);
+                } catch (IOException e) {
+                    Log.e(TAG, "Failed to copy asset file", e);
+                }
+            }
+
+            Calendar time = Calendar.getInstance();
+            int days = sp.getBoolean("sp_savedata", false) ? -7 : -1;
+            time.add(Calendar.DAY_OF_YEAR, days);
+
+            Date lastModified = new Date(file.lastModified());
+            if (lastModified.before(time.getTime()) || getHostsDate(appContext).isEmpty()) {
+                downloadHosts(appContext, null);
+            }
+
+            if (hosts.isEmpty() && !isLoading) {
+                loadHosts(appContext);
+            }
+        });
     }
 
     public static String getHostsDate(Context context) {
