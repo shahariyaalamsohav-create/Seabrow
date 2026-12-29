@@ -90,6 +90,7 @@ object ProxySignalManager {
                     return
                 }
                 val database = tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance()
+                Log.i(TAG, "Connecting Firebase RTDB: ${tech.xvanturing.freeproxy.data.FirebaseRtdb.databaseUrl()}")
 
                 // 1) Proxy connect/disconnect signal listener (`proxy_signal`)
                 val ref = database.getReference(NODE_PROXY_SIGNAL)
