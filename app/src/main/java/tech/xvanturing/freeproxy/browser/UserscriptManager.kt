@@ -51,6 +51,7 @@ object UserscriptManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val xhrExecutor = Executors.newCachedThreadPool()
     private val documentStartHandlers = WeakHashMap<WebView, MutableList<ScriptHandler>>()
+    private val gmStoreCache = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, String>>()
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -550,8 +551,19 @@ object UserscriptManager {
                   try {
                     var key = String(k);
                     var oldVal = GM_getValue(key, undefined);
+                    if (v === undefined) {
+                      if (window.AUBrowserGM) {
+                        window.AUBrowserGM.deleteValue(__sraScriptId, key);
+                      }
+                      __sraNotifyListeners(key, oldVal, undefined, false);
+                      return;
+                    }
+                    var serialized = JSON.stringify(v);
+                    if (serialized === undefined) {
+                      serialized = 'null';
+                    }
                     if (window.AUBrowserGM) {
-                      window.AUBrowserGM.setValue(__sraScriptId, key, JSON.stringify(v));
+                      window.AUBrowserGM.setValue(__sraScriptId, key, serialized);
                     }
                     __sraNotifyListeners(key, oldVal, v, false);
                   } catch (_) {}
@@ -634,22 +646,32 @@ object UserscriptManager {
                   if (!details || !details.url) return { abort: function() {} };
                   var reqId = 'xhr_' + (window.__sraGmXhrSeq++);
                   var aborted = false;
+                  var bodyData = null;
+                  if (details.data !== undefined && details.data !== null) {
+                    bodyData = (typeof details.data === 'object') ? JSON.stringify(details.data) : String(details.data);
+                  }
                   window.__sraGmCbs[reqId] = function(eventType, resp) {
                     if (aborted) return;
-                    if (resp && resp.responseType === 'json' && typeof resp.responseText === 'string') {
+                    if (!resp) resp = { status: 0, statusText: 'Empty response', responseText: '' };
+                    resp.readyState = 4;
+                    resp.context = details.context;
+                    if (resp.responseType === 'json' && typeof resp.responseText === 'string') {
                       try { resp.response = JSON.parse(resp.responseText); } catch (_) { resp.response = null; }
-                    } else if (resp) {
+                    } else {
                       resp.response = resp.responseText;
                     }
                     if (eventType === 'load' && typeof details.onload === 'function') {
-                      details.onload(resp);
+                      try { details.onload(resp); } catch (e) { console.error('[GM_xhr onload error]', e); }
                     } else if (eventType === 'error' && typeof details.onerror === 'function') {
-                      details.onerror(resp);
+                      try { details.onerror(resp); } catch (e) { console.error('[GM_xhr onerror error]', e); }
                     } else if (eventType === 'timeout' && typeof details.ontimeout === 'function') {
-                      details.ontimeout(resp);
+                      try { details.ontimeout(resp); } catch (e) { console.error('[GM_xhr ontimeout error]', e); }
+                    }
+                    if (typeof details.onreadystatechange === 'function') {
+                      try { details.onreadystatechange(resp); } catch (_) {}
                     }
                     if (typeof details.onloadend === 'function') {
-                      details.onloadend(resp);
+                      try { details.onloadend(resp); } catch (_) {}
                     }
                     delete window.__sraGmCbs[reqId];
                   };
@@ -659,16 +681,17 @@ object UserscriptManager {
                         url: String(details.url),
                         method: String(details.method || 'GET').toUpperCase(),
                         headers: details.headers || {},
-                        data: details.data !== undefined && details.data !== null ? String(details.data) : null,
+                        data: bodyData,
                         timeout: Number(details.timeout || 20000),
                         responseType: String(details.responseType || 'text')
                       });
                       window.AUBrowserGM.xhr(reqId, payload);
                     } else {
+                      var m = String(details.method || 'GET').toUpperCase();
                       fetch(details.url, {
-                        method: details.method || 'GET',
+                        method: m,
                         headers: details.headers || {},
-                        body: (details.method && details.method.toUpperCase() !== 'GET' && details.method.toUpperCase() !== 'HEAD') ? details.data : undefined
+                        body: (m !== 'GET' && m !== 'HEAD') ? bodyData : undefined
                       }).then(function(r) {
                         return r.text().then(function(txt) {
                           window.__sraGmCbs[reqId] && window.__sraGmCbs[reqId]('load', {
@@ -710,7 +733,28 @@ object UserscriptManager {
                   registerMenuCommand: function(n, f) { return GM_registerMenuCommand(n, f); },
                   getResourceText: function(n) { return Promise.resolve(GM_getResourceText(n)); },
                   getResourceUrl: function(n) { return Promise.resolve(GM_getResourceURL(n)); },
-                  xmlHttpRequest: function(d) { return GM_xmlhttpRequest(d); }
+                  xmlHttpRequest: function(d) {
+                    var handle;
+                    var p = new Promise(function(resolve, reject) {
+                      var wrappedDetails = Object.assign({}, d, {
+                        onload: function(resp) {
+                          if (d && typeof d.onload === 'function') d.onload(resp);
+                          resolve(resp);
+                        },
+                        onerror: function(err) {
+                          if (d && typeof d.onerror === 'function') d.onerror(err);
+                          reject(err);
+                        },
+                        ontimeout: function(err) {
+                          if (d && typeof d.ontimeout === 'function') d.ontimeout(err);
+                          reject(err);
+                        }
+                      });
+                      handle = GM_xmlhttpRequest(wrappedDetails);
+                    });
+                    p.abort = function() { if (handle && handle.abort) handle.abort(); };
+                    return p;
+                  }
                 };
 
                 var __sraExec = function() {
@@ -738,27 +782,40 @@ object UserscriptManager {
         private val appContext = webView.context.applicationContext
         private val webViewRef = WeakReference(webView)
 
+        private fun cacheFor(scriptId: String): java.util.concurrent.ConcurrentHashMap<String, String> {
+            return gmStoreCache.getOrPut(scriptId) {
+                val map = java.util.concurrent.ConcurrentHashMap<String, String>()
+                prefsFor(scriptId).all.forEach { (k, v) ->
+                    if (v is String) map[k] = v
+                }
+                map
+            }
+        }
+
         private fun prefsFor(scriptId: String) =
             appContext.getSharedPreferences(GM_PREFS_PREFIX + scriptId.hashCode(), Context.MODE_PRIVATE)
 
         @JavascriptInterface
         fun getValue(scriptId: String, key: String): String {
-            return prefsFor(scriptId).getString(key, "__SRA_MISSING__") ?: "__SRA_MISSING__"
+            return cacheFor(scriptId)[key] ?: "__SRA_MISSING__"
         }
 
         @JavascriptInterface
         fun setValue(scriptId: String, key: String, jsonValue: String) {
-            prefsFor(scriptId).edit().putString(key, jsonValue).apply()
+            cacheFor(scriptId)[key] = jsonValue
+            // Commit synchronously so values survive immediate page navigations or reloads.
+            prefsFor(scriptId).edit().putString(key, jsonValue).commit()
         }
 
         @JavascriptInterface
         fun deleteValue(scriptId: String, key: String) {
-            prefsFor(scriptId).edit().remove(key).apply()
+            cacheFor(scriptId).remove(key)
+            prefsFor(scriptId).edit().remove(key).commit()
         }
 
         @JavascriptInterface
         fun listValues(scriptId: String): String {
-            val keys = prefsFor(scriptId).all.keys.toList()
+            val keys = cacheFor(scriptId).keys.toList()
             return JSONArray(keys).toString()
         }
 
@@ -803,8 +860,13 @@ object UserscriptManager {
                         val responseType = payload.optString("responseType", "text")
                         val timeoutMs = payload.optLong("timeout", 20000L).coerceIn(1000L, 60000L)
 
+                        val trimmedData = data?.trim().orEmpty()
+                        var contentType = if (trimmedData.startsWith("{") || trimmedData.startsWith("[")) {
+                            "application/json; charset=utf-8"
+                        } else {
+                            "text/plain; charset=utf-8"
+                        }
                         val headersJson = payload.optJSONObject("headers")
-                        var contentType = "text/plain; charset=utf-8"
                         val requestBuilder = Request.Builder().url(targetUrl)
                         if (headersJson != null) {
                             val keys = headersJson.keys()
@@ -847,6 +909,7 @@ object UserscriptManager {
                             respObj.put("responseType", responseType)
                             respObj.put("finalUrl", response.request.url.toString())
                             eventType = "load"
+                            Log.d(TAG, "GM_xhr $method $targetUrl -> HTTP ${response.code}")
                         }
                     }
                 } catch (e: java.net.SocketTimeoutException) {
@@ -854,17 +917,22 @@ object UserscriptManager {
                     respObj.put("status", 0)
                     respObj.put("statusText", e.message ?: "Timeout")
                     respObj.put("responseText", "")
+                    Log.w(TAG, "GM_xhr timeout: ${e.message}")
                 } catch (e: Exception) {
                     eventType = "error"
                     respObj.put("status", 0)
                     respObj.put("statusText", e.message ?: "Request failed")
                     respObj.put("responseText", "")
+                    Log.w(TAG, "GM_xhr error: ${e.message}")
                 }
 
                 val safeReqId = JSONObject.quote(reqId)
                 val safeEvent = JSONObject.quote(eventType)
+                val safeRespJson = respObj.toString()
+                    .replace("\u2028", "\\u2028")
+                    .replace("\u2029", "\\u2029")
                 val callbackJs =
-                    "(function(){try{var f=window.__sraGmCbs&&window.__sraGmCbs[$safeReqId];if(f)f($safeEvent,$respObj);}catch(_){}})();"
+                    "(function(){try{var f=window.__sraGmCbs&&window.__sraGmCbs[$safeReqId];if(f)f($safeEvent,$safeRespJson);}catch(_){}})();"
                 mainHandler.post {
                     webViewRef.get()?.evaluateJavascript(callbackJs, null)
                 }

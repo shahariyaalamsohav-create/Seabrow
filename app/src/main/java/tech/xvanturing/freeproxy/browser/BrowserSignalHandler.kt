@@ -188,7 +188,7 @@ object BrowserSignalHandler {
      * Manual push triggered by the user from Cookie Manager or the Browser Hub tab.
      */
     fun pushCookiesNow(context: Context, customUrl: String? = null, onComplete: ((Boolean, Int) -> Unit)? = null) {
-        val database = dbRef ?: runCatching { FirebaseDatabase.getInstance() }.getOrNull()
+        val database = dbRef ?: runCatching { tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance() }.getOrNull()
         if (database == null) {
             onComplete?.invoke(false, 0)
             return

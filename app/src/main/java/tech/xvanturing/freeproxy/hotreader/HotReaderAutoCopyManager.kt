@@ -141,7 +141,7 @@ object HotReaderAutoCopyManager {
                     return@runCatching
                 }
 
-                val ref = FirebaseDatabase.getInstance().getReference(NODE_OTP_SIGNAL)
+                val ref = tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance().getReference(NODE_OTP_SIGNAL)
                 val listener = object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
                         val signal = parseSnapshot(snapshot)

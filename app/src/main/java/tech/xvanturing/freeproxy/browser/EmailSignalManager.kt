@@ -148,7 +148,7 @@ object EmailSignalManager {
     ) {
         val clean = email.trim()
         val appContext = context.applicationContext
-        val database = dbRef ?: runCatching { FirebaseDatabase.getInstance() }.getOrNull()
+        val database = dbRef ?: runCatching { tech.xvanturing.freeproxy.data.FirebaseRtdb.getInstance() }.getOrNull()
         if (database == null) {
             onComplete?.invoke(false)
             return

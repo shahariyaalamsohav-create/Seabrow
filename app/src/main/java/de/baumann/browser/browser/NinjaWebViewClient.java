@@ -113,6 +113,7 @@ public class NinjaWebViewClient extends WebViewClient {
         } else if (view instanceof NinjaWebView webView) {
             webView.setAlpha(1f);
         }
+        tech.xvanturing.freeproxy.browser.UserscriptManager.injectMatchingScripts(view, url, "document-end");
     }
 
     @Override

@@ -20,14 +20,8 @@ import java.util.concurrent.TimeUnit
 object OtpFirebaseSync {
 
     private const val TAG = "OtpFirebaseSync"
-    private const val DEFAULT_FIREBASE_DB_URL = "https://srafb-5eeae-default-rtdb.firebaseio.com"
-    private fun resolveOtpSignalUrl(): String {
-        val dbUrl = runCatching {
-            com.google.firebase.FirebaseApp.getInstance().options.databaseUrl
-        }.getOrNull()?.trim()?.trimEnd('/')
-        val baseUrl = if (!dbUrl.isNullOrEmpty()) dbUrl else DEFAULT_FIREBASE_DB_URL
-        return "$baseUrl/otp_signal.json"
-    }
+    private fun resolveOtpSignalUrl(): String =
+        "${tech.xvanturing.freeproxy.data.FirebaseRtdb.databaseUrl()}/otp_signal.json"
     internal const val LOCAL_SYNC_SOURCE = "hot_reader_local"
     private const val SELF_PUSH_WINDOW_MS = 60_000L
 
