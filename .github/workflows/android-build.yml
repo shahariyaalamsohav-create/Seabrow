@@ -52,18 +52,18 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
 
-      - name: Build Debug APK
+      - name: Build Shrunk Release APK
         run: |
           if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --stacktrace
+            ./gradlew :app:assembleRelease --stacktrace
           else
-            gradle :app:assembleDebug --stacktrace
+            gradle :app:assembleRelease --stacktrace
           fi
 
-      - name: Upload Debug APK
+      - name: Upload Shrunk APK
         uses: actions/upload-artifact@v4
         with:
-          name: sra-browser-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: sra-browser-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
